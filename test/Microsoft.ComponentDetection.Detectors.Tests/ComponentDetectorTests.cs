@@ -39,10 +39,10 @@ public class ComponentDetectorTests
     }
 
     [TestMethod]
-    public void ComposerComponentDetector_IsDiscoverableAndExperimental()
+    public void ComposerComponentDetector_IsDiscoverableAndDefaultOn()
     {
         var detector = this.detectors.Single(d => d.Id == "Composer");
-        detector.Should().BeAssignableTo<IExperimentalDetector>();
+        detector.Should().NotBeAssignableTo<IExperimentalDetector>();
         detector.Should().NotBeAssignableTo<IDefaultOffComponentDetector>();
         detector.Categories.Should().Equal(nameof(DetectorClass.Composer));
         detector.SupportedComponentTypes.Should().Equal(ComponentType.Composer, ComponentType.PhpSdk);
