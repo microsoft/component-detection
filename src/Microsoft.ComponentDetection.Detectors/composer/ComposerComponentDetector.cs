@@ -17,7 +17,7 @@ using Microsoft.ComponentDetection.Detectors.Composer.Parsers;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Reads Composer package files and optionally inventories the local PHP environment through Composer.</summary>
-public sealed class ComposerComponentDetector : FileComponentDetector, IExperimentalDetector
+public sealed class ComposerComponentDetector : FileComponentDetector
 {
     private const string ComposerLockFileName = "composer.lock";
     private const string ComposerManifestFileName = "composer.json";

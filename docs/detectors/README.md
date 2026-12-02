@@ -8,9 +8,9 @@
 
 - [Composer](composer.md)
 
-| Detector                  | Status       |
-| ------------------------- | ------------ |
-| ComposerComponentDetector | Experimental |
+| Detector                  | Status |
+| ------------------------- | ------ |
+| ComposerComponentDetector | Stable |
 
 - [Conan](conan.md)
 

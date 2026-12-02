@@ -1,6 +1,7 @@
 #nullable disable
 namespace Microsoft.ComponentDetection.Orchestrator.Tests.Services;
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -40,7 +41,7 @@ public class ComposerProcessingTests
     [DataRow(true, true, false, true)]
     [DataRow(false, true, true, true)]
     [DataRow(true, true, true, true)]
-    public async Task ExperimentalComposer_AlwaysExecutesButOnlyIncludesResultsWhenEnabledAsync(bool enabled, bool manifestOnly, bool unresolved, bool platform)
+    public async Task Composer_IncludesResultsWithOrWithoutExplicitEnableAsync(bool enabled, bool manifestOnly, bool unresolved, bool platform)
     {
         var walker = new Mock<IObservableDirectoryWalkerFactory>();
         var location = Path.Combine(Path.GetTempPath(), manifestOnly ? "composer.json" : "composer.lock");
@@ -94,15 +95,15 @@ public class ComposerProcessingTests
 
             result.ResultCode.Should().Be(ProcessingResultCode.Success);
             var components = result.ComponentRecorders.SelectMany(value => value.Recorder.GetDetectedComponents()).Select(value => value.Component).ToList();
-            components.Should().HaveCount(enabled ? expectedCount : 0);
-            if (enabled && !unresolved)
+            components.Should().HaveCount(expectedCount);
+            if (!unresolved)
             {
                 components.OfType<ComposerComponent>().Should().ContainSingle().Which.Version.Should().Be("v1.0.0");
                 result.ComponentRecorders.Single().Recorder.GetDependencyGraphsByLocation()[location]
                     .IsDevelopmentDependency("vendor/package v1.0.0 - Composer").Should().BeFalse();
             }
 
-            if (enabled && platform)
+            if (platform)
             {
                 components.OfType<PhpSdkComponent>().Select(component => component.Id).Should()
                     .BeEquivalentTo(["php 8.4.27 - PhpSdk", "php 8.3.15 - PhpSdk", "ext-json 8.4.27 - PhpSdk"]);
@@ -121,7 +122,7 @@ public class ComposerProcessingTests
                 detector,
                 It.Is<ComponentRecorder>(recorder => recorder.GetDetectedComponents().Count() == expectedCount),
                 settings,
-                It.Is<DetectorRunResult>(run => run.ComponentsFoundCount == expectedCount && run.IsExperimental == !enabled)),
+                It.Is<DetectorRunResult>(run => run.ComponentsFoundCount == expectedCount && !run.IsExperimental)),
             Times.Exactly(2));
         foreach (var projectDirectory in new[] { Path.GetDirectoryName(location), Path.GetDirectoryName(childLocation) })
         {
@@ -130,5 +131,20 @@ public class ComposerProcessingTests
                 value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))),
                 platform ? Times.Exactly(2) : Times.Never());
         }
+    }
+
+    [TestMethod]
+    public async Task Composer_DoesNotSuppressScanFailuresAsync()
+    {
+        var walker = new Mock<IObservableDirectoryWalkerFactory>();
+        walker.Setup(value => value.GetFilteredComponentStreamObservable(It.IsAny<DirectoryInfo>(), It.IsAny<IEnumerable<string>>(), It.IsAny<IComponentRecorder>()))
+            .Returns(Observable.Throw<ProcessRequest>(new InvalidOperationException("Composer scan failed.")));
+        var processor = new DetectorProcessingService(walker.Object, Mock.Of<IExperimentService>(), NullLogger<DetectorProcessingService>.Instance, Mock.Of<IAnsiConsole>());
+        var detector = new ComposerComponentDetector(Mock.Of<IComponentStreamEnumerableFactory>(), walker.Object, Mock.Of<IEnvironmentVariableService>(), Mock.Of<IFileUtilityService>(), Mock.Of<ICommandLineInvocationService>(), NullLogger<ComposerComponentDetector>.Instance);
+        var settings = new ScanSettings { SourceDirectory = new DirectoryInfo(Path.GetTempPath()), NoSummary = true };
+
+        var scan = async () => await processor.ProcessDetectorsAsync(settings, [detector], new DetectorRestrictions());
+
+        await scan.Should().ThrowAsync<InvalidOperationException>().WithMessage("Composer scan failed.");
     }
 }
