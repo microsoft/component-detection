@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.ComponentDetection.Common.DependencyGraph;
@@ -20,6 +21,18 @@ using Moq;
 [TestCategory("Governance/ComponentDetection")]
 public class VcpkgComponentDetectorTests
 {
+    private const string ManifestAttributionSbom = """
+        {
+          "packages": [
+            {
+              "name": "test-port",
+              "SPDXID": "SPDXRef-port",
+              "versionInfo": "1.0.0#0"
+            }
+          ]
+        }
+        """;
+
     private readonly DetectorTestUtilityBuilder<VcpkgComponentDetector> detectorTestUtility = new();
 
     private readonly Mock<ICommandLineInvocationService> mockCommandLineInvocationService;
@@ -355,6 +368,127 @@ public class VcpkgComponentDetectorTests
         var expectedResult = singleFileComponent.Key.Replace("/tmp/", string.Empty);
         expectedResult.Should().Be(t_pathToVcpkg);
     }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task TestVcpkgManifestAttributionForInstalledLayoutsAsync(bool nestedInstallRoot, bool fallbackManifest)
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "vcpkg-manifest-tests");
+        var installedRoot = Path.Combine(projectRoot, "vcpkg_installed");
+        if (nestedInstallRoot)
+        {
+            installedRoot = Path.Combine(installedRoot, "x64-windows");
+        }
+
+        var spdxPath = Path.Combine(installedRoot, "x64-windows", "share", "test-port", "vcpkg.spdx.json");
+        var manifestInfoPath = fallbackManifest
+            ? Path.Combine(installedRoot, "manifest-info.json")
+            : Path.Combine(installedRoot, "vcpkg", "manifest-info.json");
+        var sourceManifest = Path.Combine(projectRoot, "vcpkg.json");
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("vcpkg.spdx.json", ManifestAttributionSbom, fileLocation: spdxPath)
+            .WithFile("manifest-info.json", CreateManifestInfo(sourceManifest), fileLocation: manifestInfoPath)
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        var component = componentRecorder.GetDetectedComponents().Should().ContainSingle().Subject;
+        var graphs = componentRecorder.GetDependencyGraphsByLocation();
+        graphs.Keys.Should().ContainSingle().Which.Should().Be(sourceManifest);
+        graphs[sourceManifest].Contains(component.Component.Id).Should().BeTrue();
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TestVcpkgManifestAttributionPrefersNearestValidManifestAsync(bool validPreferredManifest)
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "vcpkg-manifest-tests");
+        var outerRoot = Path.Combine(projectRoot, "vcpkg_installed");
+        var installedRoot = Path.Combine(outerRoot, "x64-windows");
+        var spdxPath = Path.Combine(installedRoot, "x64-windows", "share", "test-port", "vcpkg.spdx.json");
+        var preferredManifest = Path.Combine(projectRoot, "preferred", "vcpkg.json");
+        var fallbackManifest = Path.Combine(projectRoot, "fallback", "vcpkg.json");
+        var outerManifest = Path.Combine(projectRoot, "outer", "vcpkg.json");
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("vcpkg.spdx.json", ManifestAttributionSbom, fileLocation: spdxPath)
+            .WithFile("manifest-info.json", validPreferredManifest ? CreateManifestInfo(preferredManifest) : "{}", fileLocation: Path.Combine(installedRoot, "vcpkg", "manifest-info.json"))
+            .WithFile("manifest-info.json", CreateManifestInfo(fallbackManifest), fileLocation: Path.Combine(installedRoot, "manifest-info.json"))
+            .WithFile("manifest-info.json", CreateManifestInfo(outerManifest), fileLocation: Path.Combine(outerRoot, "vcpkg", "manifest-info.json"))
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        componentRecorder.GetDetectedComponents().Should().ContainSingle();
+        componentRecorder.GetDependencyGraphsByLocation().Keys.Should().ContainSingle()
+            .Which.Should().Be(validPreferredManifest ? preferredManifest : fallbackManifest);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TestVcpkgManifestAttributionDoesNotUseSiblingInstallRootAsync(bool hasMatchingManifest)
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "vcpkg-manifest-tests");
+        var outerRoot = Path.Combine(projectRoot, "vcpkg_installed");
+        var installedRoot = Path.Combine(outerRoot, "x64-windows");
+        var spdxPath = Path.Combine(installedRoot, "x64-windows", "share", "test-port", "vcpkg.spdx.json");
+        var sourceManifest = Path.Combine(projectRoot, "vcpkg.json");
+
+        this.detectorTestUtility
+            .WithFile("vcpkg.spdx.json", ManifestAttributionSbom, fileLocation: spdxPath)
+            .WithFile("manifest-info.json", CreateManifestInfo(Path.Combine(projectRoot, "other", "vcpkg.json")), fileLocation: Path.Combine(outerRoot, "x86-windows", "vcpkg", "manifest-info.json"));
+
+        if (hasMatchingManifest)
+        {
+            this.detectorTestUtility.WithFile("manifest-info.json", CreateManifestInfo(sourceManifest), fileLocation: Path.Combine(installedRoot, "vcpkg", "manifest-info.json"));
+        }
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility.ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        componentRecorder.GetDetectedComponents().Should().ContainSingle();
+        componentRecorder.GetDependencyGraphsByLocation().Keys.Should().ContainSingle()
+            .Which.Should().Be(hasMatchingManifest ? sourceManifest : spdxPath);
+    }
+
+    [TestMethod]
+    public async Task TestVcpkgManifestAttributionRequiresInstalledDirectoryAsync()
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "vcpkg-manifest-tests");
+        var installedRoot = Path.Combine(projectRoot, "vcpkg_installed_backup");
+        var spdxPath = Path.Combine(installedRoot, "x64-windows", "share", "test-port", "vcpkg.spdx.json");
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("vcpkg.spdx.json", ManifestAttributionSbom, fileLocation: spdxPath)
+            .WithFile("manifest-info.json", CreateManifestInfo(Path.Combine(projectRoot, "vcpkg.json")), fileLocation: Path.Combine(installedRoot, "vcpkg", "manifest-info.json"))
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        componentRecorder.GetDependencyGraphsByLocation().Keys.Should().ContainSingle().Which.Should().Be(spdxPath);
+    }
+
+    [TestMethod]
+    public async Task TestVcpkgManifestAttributionDoesNotCrossInstalledTreeAsync()
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "vcpkg-manifest-tests");
+        var outerRoot = Path.Combine(projectRoot, "vcpkg_installed");
+        var installedRoot = Path.Combine(outerRoot, "nested-project", "vcpkg_installed");
+        var spdxPath = Path.Combine(installedRoot, "x64-windows", "share", "test-port", "vcpkg.spdx.json");
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("vcpkg.spdx.json", ManifestAttributionSbom, fileLocation: spdxPath)
+            .WithFile("manifest-info.json", CreateManifestInfo(Path.Combine(projectRoot, "vcpkg.json")), fileLocation: Path.Combine(outerRoot, "vcpkg", "manifest-info.json"))
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        componentRecorder.GetDependencyGraphsByLocation().Keys.Should().ContainSingle().Which.Should().Be(spdxPath);
+    }
+
+    private static string CreateManifestInfo(string manifestPath) => JsonSerializer.Serialize(new Dictionary<string, string> { ["manifest-path"] = manifestPath });
 
     private static string CrossPlatformPath(string relPath)
     {
