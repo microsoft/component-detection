@@ -5,13 +5,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.ComponentDetection.Contracts.BcdeModels;
+using Microsoft.ComponentDetection.Contracts.TypedComponent;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Schema;
 using Newtonsoft.Json.Schema.Generation;
+using Newtonsoft.Json.Serialization;
+using SystemTextJson = System.Text.Json.Serialization;
 
 [TestClass]
 public class JsonSchemaTests
@@ -60,12 +65,53 @@ public class JsonSchemaTests
 
     private static JSchema CreateCurrentSchema()
     {
-        var generator = new JSchemaGenerator();
+        var generator = new JSchemaGenerator
+        {
+            ContractResolver = new SystemTextJsonContractResolver(),
+        };
         generator.GenerationProviders.Add(new StringEnumGenerationProvider());
 
         var schema = generator.Generate(typeof(ScanResult));
         schema.ExtensionData.Add("$schema", "http://json-schema.org/draft-07/schema#");
 
         return schema;
+    }
+
+    /// <summary>
+    /// Applies the System.Text.Json attributes on the contract models, so the generated schema
+    /// describes the manifest that the scanner writes.
+    /// </summary>
+    private sealed class SystemTextJsonContractResolver : DefaultContractResolver
+    {
+        protected override JsonProperty CreateProperty(MemberInfo member, MemberSerialization memberSerialization)
+        {
+            var property = base.CreateProperty(member, memberSerialization);
+
+            // TypedComponentSystemTextJsonConverter writes the "type" discriminator itself,
+            // so System.Text.Json ignores this property but the manifest still contains it.
+            if (member.DeclaringType == typeof(TypedComponent) && member.Name == nameof(TypedComponent.Type))
+            {
+                property.PropertyName = "type";
+                return property;
+            }
+
+            var propertyName = member.GetCustomAttribute<SystemTextJson.JsonPropertyNameAttribute>();
+            if (propertyName != null)
+            {
+                property.PropertyName = propertyName.Name;
+            }
+
+            var ignore = member.GetCustomAttribute<SystemTextJson.JsonIgnoreAttribute>();
+            if (ignore?.Condition == SystemTextJson.JsonIgnoreCondition.Always)
+            {
+                property.Ignored = true;
+            }
+            else if (ignore?.Condition == SystemTextJson.JsonIgnoreCondition.WhenWritingNull)
+            {
+                property.NullValueHandling = NullValueHandling.Ignore;
+            }
+
+            return property;
+        }
     }
 }
