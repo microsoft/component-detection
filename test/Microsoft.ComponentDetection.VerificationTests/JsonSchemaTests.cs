@@ -22,6 +22,7 @@ using SystemTextJson = System.Text.Json.Serialization;
 public class JsonSchemaTests
 {
     private string manifestFile;
+    private string repoManifestSchemaJson;
     private JSchema repoManifestSchema;
     private DirectoryInfo artifactsDir;
 
@@ -32,7 +33,8 @@ public class JsonSchemaTests
 
         this.artifactsDir = new DirectoryInfo(Environment.GetEnvironmentVariable("GITHUB_NEW_ARTIFACTS_DIR"));
         this.manifestFile = await ReadFileAsync(this.artifactsDir, "ScanManifest*.json");
-        this.repoManifestSchema = JSchema.Parse(await ReadFileAsync(docsDir, "manifest.schema.json"));
+        this.repoManifestSchemaJson = await ReadFileAsync(docsDir, "manifest.schema.json");
+        this.repoManifestSchema = JSchema.Parse(this.repoManifestSchemaJson);
     }
 
     private static async Task<string> ReadFileAsync(DirectoryInfo dir, string pattern)
@@ -51,7 +53,8 @@ public class JsonSchemaTests
         var schemaFile = Path.Combine(this.artifactsDir.FullName, "manifest.schema.json");
         File.WriteAllText(schemaFile, currentSchema.ToString());
 
-        JToken.DeepEquals(this.repoManifestSchema, currentSchema).Should().BeTrue($"The schema in docs should be updated to match the current schema.");
+        // JSchema converts implicitly to an empty JToken, so compare the serialized schemas instead.
+        JToken.DeepEquals(JToken.Parse(this.repoManifestSchemaJson), JToken.Parse(currentSchema.ToString())).Should().BeTrue($"The schema in docs should be updated to match the current schema.");
     }
 
     [TestMethod]
