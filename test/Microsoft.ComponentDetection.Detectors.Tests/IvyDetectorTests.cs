@@ -35,10 +35,27 @@ public class IvyDetectorTests
         this.commandLineMock.Setup(x => x.CanCommandBeLocatedAsync(IvyDetector.PrimaryCommand, IvyDetector.AdditionalValidCommands, IvyDetector.AntVersionArgument))
             .ReturnsAsync(false);
 
+        var (detectorResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("ivy.xml", "(dummy content)", fileLocation: Path.Combine(Path.GetTempPath(), "ivy.xml"))
+            .WithFile("ivy.xml", "(dummy content)", fileLocation: Path.Combine(Path.GetTempPath(), "other", "ivy.xml"))
+            .ExecuteDetectorAsync();
+
+        componentRecorder.GetDetectedComponents().Should().BeEmpty();
+        detectorResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        this.commandLineMock.Verify(
+            x => x.CanCommandBeLocatedAsync(IvyDetector.PrimaryCommand, IvyDetector.AdditionalValidCommands, IvyDetector.AntVersionArgument),
+            Times.Once);
+        this.commandLineMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public async Task IfNoIvyFileIsFoundThenAntIsNotInvokedAsync()
+    {
         var (detectorResult, componentRecorder) = await this.detectorTestUtility.ExecuteDetectorAsync();
 
         componentRecorder.GetDetectedComponents().Should().BeEmpty();
         detectorResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        this.commandLineMock.VerifyNoOtherCalls();
     }
 
     [TestMethod]
