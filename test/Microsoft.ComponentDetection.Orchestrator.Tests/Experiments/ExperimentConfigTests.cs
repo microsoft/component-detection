@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.ComponentDetection.Contracts;
+using Microsoft.ComponentDetection.Detectors.Poetry;
 using Microsoft.ComponentDetection.Orchestrator.Experiments.Configs;
 using Microsoft.ComponentDetection.Orchestrator.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,17 @@ public class ExperimentConfigTests
         var names = this.configs.Select(c => c.Name).ToList();
 
         names.Should().OnlyHaveUniqueItems();
+    }
+
+    [TestMethod]
+    public void ExperimentConfig_PoetryUsesAnEmptyControlGroup()
+    {
+        using var services = new ServiceCollection().AddLogging().AddComponentDetection().BuildServiceProvider();
+        var config = services.GetServices<IExperimentConfiguration>().OfType<PoetryDetectorExperiment>().Should().ContainSingle().Which;
+        var detectors = services.GetServices<IComponentDetector>().ToList();
+
+        detectors.Where(config.IsInControlGroup).Should().BeEmpty();
+        detectors.Where(config.IsInExperimentGroup).Should().ContainSingle().Which.Should().BeOfType<PoetryComponentDetector>();
     }
 
     [TestMethod]
