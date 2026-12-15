@@ -4,8 +4,6 @@ namespace Microsoft.ComponentDetection.Detectors.Ivy;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Reactive.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -48,6 +46,10 @@ public class IvyDetector : FileComponentDetector, IExperimentalDetector
 
     private readonly ICommandLineInvocationService commandLineInvocationService;
 
+    private readonly SemaphoreSlim antAvailabilityLock = new(1, 1);
+
+    private bool? isAntAvailable;
+
     public IvyDetector(
         IComponentStreamEnumerableFactory componentStreamEnumerableFactory,
         IObservableDirectoryWalkerFactory walkerFactory,
@@ -70,22 +72,23 @@ public class IvyDetector : FileComponentDetector, IExperimentalDetector
 
     public override IEnumerable<string> Categories => [Enum.GetName(typeof(DetectorClass), DetectorClass.Maven)];
 
-    protected override async Task<IObservable<ProcessRequest>> OnPrepareDetectionAsync(
+    protected override Task<IObservable<ProcessRequest>> OnPrepareDetectionAsync(
         IObservable<ProcessRequest> processRequests,
         IDictionary<string, string> detectorArgs,
         CancellationToken cancellationToken = default)
     {
-        if (await this.IsAntLocallyAvailableAsync())
-        {
-            return processRequests;
-        }
-
-        this.Logger.LogDebug("Skipping Ivy detection as ant is not available in the local PATH.");
-        return Enumerable.Empty<ProcessRequest>().ToObservable();
+        // Looking for ant starts a process, so it only happens once the first ivy.xml is found.
+        this.isAntAvailable = null;
+        return Task.FromResult(processRequests);
     }
 
     protected override async Task OnFileFoundAsync(ProcessRequest processRequest, IDictionary<string, string> detectorArgs, CancellationToken cancellationToken = default)
     {
+        if (!await this.IsAntLocallyAvailableAsync(cancellationToken))
+        {
+            return;
+        }
+
         var singleFileComponentRecorder = processRequest.SingleFileComponentRecorder;
         var ivyXmlFile = processRequest.ComponentStream;
 
@@ -177,11 +180,28 @@ public class IvyDetector : FileComponentDetector, IExperimentalDetector
         }
     }
 
-    private async Task<bool> IsAntLocallyAvailableAsync()
+    private async Task<bool> IsAntLocallyAvailableAsync(CancellationToken cancellationToken)
     {
-        // Note: calling CanCommandBeLocated populates a cache of valid commands.  If it is not called before ExecuteCommand,
-        // ExecuteCommand calls CanCommandBeLocated with no arguments, which fails.
-        return await this.commandLineInvocationService.CanCommandBeLocatedAsync(PrimaryCommand, AdditionalValidCommands, AntVersionArgument);
+        await this.antAvailabilityLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (this.isAntAvailable == null)
+            {
+                // Note: calling CanCommandBeLocated populates a cache of valid commands.  If it is not called before ExecuteCommand,
+                // ExecuteCommand calls CanCommandBeLocated with no arguments, which fails.
+                this.isAntAvailable = await this.commandLineInvocationService.CanCommandBeLocatedAsync(PrimaryCommand, AdditionalValidCommands, AntVersionArgument);
+                if (this.isAntAvailable == false)
+                {
+                    this.Logger.LogDebug("Skipping Ivy detection as ant is not available in the local PATH.");
+                }
+            }
+
+            return this.isAntAvailable.Value;
+        }
+        finally
+        {
+            this.antAvailabilityLock.Release();
+        }
     }
 
     private async Task<bool> RunAntToDetectDependenciesAsync(string workingDirectory)
