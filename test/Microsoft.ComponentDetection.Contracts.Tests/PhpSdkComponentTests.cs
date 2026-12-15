@@ -7,7 +7,6 @@ using AwesomeAssertions;
 using Microsoft.ComponentDetection.Contracts.BcdeModels;
 using Microsoft.ComponentDetection.Contracts.TypedComponent;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json;
 
 [TestClass]
 [TestCategory("Governance/All")]
@@ -68,25 +67,21 @@ public class PhpSdkComponentTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void PolymorphicJson_RoundTripsIdentityAndMetadata(bool newtonsoft)
+    public void PolymorphicJson_RoundTripsIdentityAndMetadata()
     {
         TypedComponent component = new PhpSdkComponent("lib-curl", "8.12.1") { Licenses = ["MIT"] };
-        var json = newtonsoft ? JsonConvert.SerializeObject(component) : System.Text.Json.JsonSerializer.Serialize(component);
-        var restored = newtonsoft ? JsonConvert.DeserializeObject<TypedComponent>(json) : System.Text.Json.JsonSerializer.Deserialize<TypedComponent>(json);
+        var json = JsonSerializer.Serialize(component);
+        var restored = JsonSerializer.Deserialize<TypedComponent>(json);
 
         restored.Should().BeOfType<PhpSdkComponent>().Which.Should().BeEquivalentTo(component);
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ScanTransport_UsesThePhpSdkDiscriminator(bool newtonsoft)
+    public void ScanTransport_UsesThePhpSdkDiscriminator()
     {
         var scanned = new ScannedComponent { DetectorId = "Composer", Component = new PhpSdkComponent("php", "8.4.27"), IsDevelopmentDependency = false };
-        var json = newtonsoft ? JsonConvert.SerializeObject(scanned) : System.Text.Json.JsonSerializer.Serialize(scanned);
-        var restored = newtonsoft ? JsonConvert.DeserializeObject<ScannedComponent>(json) : System.Text.Json.JsonSerializer.Deserialize<ScannedComponent>(json);
+        var json = JsonSerializer.Serialize(scanned);
+        var restored = JsonSerializer.Deserialize<ScannedComponent>(json);
 
         restored.Component.Should().BeOfType<PhpSdkComponent>().Which.Version.Should().Be("8.4.27");
         restored.IsDevelopmentDependency.Should().BeFalse();

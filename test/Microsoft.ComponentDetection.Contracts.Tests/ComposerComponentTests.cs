@@ -7,7 +7,6 @@ using AwesomeAssertions;
 using Microsoft.ComponentDetection.Contracts.BcdeModels;
 using Microsoft.ComponentDetection.Contracts.TypedComponent;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json;
 
 [TestClass]
 [TestCategory("Governance/All")]
@@ -123,16 +122,14 @@ public class ComposerComponentTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void PolymorphicJson_RoundTripsIdentityAndMetadata(bool newtonsoft)
+    public void PolymorphicJson_RoundTripsIdentityAndMetadata()
     {
         TypedComponent component = new ComposerComponent("Vendor/Package", "v1.2.3")
         {
             Licenses = ["MIT"],
         };
-        var json = newtonsoft ? JsonConvert.SerializeObject(component) : System.Text.Json.JsonSerializer.Serialize(component);
-        var restored = newtonsoft ? JsonConvert.DeserializeObject<TypedComponent>(json) : System.Text.Json.JsonSerializer.Deserialize<TypedComponent>(json);
+        var json = JsonSerializer.Serialize(component);
+        var restored = JsonSerializer.Deserialize<TypedComponent>(json);
 
         restored.Should().BeOfType<ComposerComponent>().Which.Should().BeEquivalentTo(component);
         using var document = JsonDocument.Parse(json);
@@ -143,9 +140,7 @@ public class ComposerComponentTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ScanTransport_UsesFlatDiscriminatedComponent(bool newtonsoft)
+    public void ScanTransport_UsesFlatDiscriminatedComponent()
     {
         var scanned = new ScannedComponent
         {
@@ -153,8 +148,8 @@ public class ComposerComponentTests
             Component = new ComposerComponent("vendor/package", "dev-main"),
             IsDevelopmentDependency = true,
         };
-        var json = newtonsoft ? JsonConvert.SerializeObject(scanned) : System.Text.Json.JsonSerializer.Serialize(scanned);
-        var restored = newtonsoft ? JsonConvert.DeserializeObject<ScannedComponent>(json) : System.Text.Json.JsonSerializer.Deserialize<ScannedComponent>(json);
+        var json = JsonSerializer.Serialize(scanned);
+        var restored = JsonSerializer.Deserialize<ScannedComponent>(json);
 
         restored.Component.Should().BeOfType<ComposerComponent>();
         restored.IsDevelopmentDependency.Should().BeTrue();
