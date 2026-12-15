@@ -25,7 +25,7 @@ The detector parses these SPDX files to extract component information and recogn
 - **Binary packages** (`SPDXRef-binary`): Compiled binaries with triplet information (e.g., `x64-windows`, `x64-linux`)
 - **Resource packages** (`SPDXRef-resource-*`): External resources and dependencies referenced by ports
 
-When a `manifest-info.json` exists in the `vcpkg_installed` directory, components are attributed to the source manifest rather than the SBOM file itself. The detector checks both the preferred location (`vcpkg_installed/vcpkg/manifest-info.json`) and a fallback location (`vcpkg_installed/manifest-info.json`). This enhancement, introduced in vcpkg >= 2025.02.14, ensures accurate dependency tracking and streamlines workflows like vulnerability resolution (e.g., Dependabot).
+When a `manifest-info.json` exists in the installed tree, components are attributed to the source manifest rather than the SBOM file itself. Starting from the SBOM directory, the detector checks each ancestor up to and including the nearest `vcpkg_installed` directory. At each level it prefers `vcpkg/manifest-info.json` over the fallback `manifest-info.json`, and uses the nearest valid mapping. This supports both the standard install root and the triplet-specific install root used by MSBuild, such as `vcpkg_installed/x64-windows/vcpkg/manifest-info.json`. Manifest linking, introduced in vcpkg >= 2025.02.14, ensures accurate dependency tracking and streamlines workflows like vulnerability resolution (e.g., Dependabot).
 
 Because this detection strategy looks for the concrete files in the installed tree, it accurately detects the precise packages used during the build and excludes packages optionally used on other platforms.
 
