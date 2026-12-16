@@ -51,7 +51,13 @@ public static class NuGetNuspecUtilities
         var bytesReadSoFar = 0;
         while (bytesReadSoFar < nuspecBytes.Length)
         {
-            bytesReadSoFar += await nuspecStream.ReadAsync(nuspecBytes.AsMemory(bytesReadSoFar, nuspecBytes.Length - bytesReadSoFar));
+            var bytesRead = await nuspecStream.ReadAsync(nuspecBytes.AsMemory(bytesReadSoFar, nuspecBytes.Length - bytesReadSoFar));
+            if (bytesRead == 0)
+            {
+                throw new InvalidDataException("nuspec is shorter than its declared length");
+            }
+
+            bytesReadSoFar += bytesRead;
         }
 
         return nuspecBytes;
