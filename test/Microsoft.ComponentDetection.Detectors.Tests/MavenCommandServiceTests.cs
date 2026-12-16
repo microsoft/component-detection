@@ -99,6 +99,38 @@ public class MavenCommandServiceTests
     }
 
     [TestMethod]
+    public async Task GenerateDependenciesFile_PomPathWithSpace_QuotesPomLocationInCliParametersAsync()
+    {
+        var pomLocation = "Test/my app/pom.xml";
+        var processRequest = new ProcessRequest
+        {
+            ComponentStream = new ComponentStream
+            {
+                Location = pomLocation,
+            },
+        };
+
+        var bcdeMvnFileName = "bcde.mvndeps";
+        var quotedPomLocation = $"\"{pomLocation}\"";
+        var cliParameters = new[] { "dependency:tree", "-B", $"-DoutputFile={bcdeMvnFileName}", "-DoutputType=text", $"-f{quotedPomLocation}" };
+
+        this.commandLineMock.Setup(x => x.ExecuteCommandAsync(
+                MavenCommandService.PrimaryCommand,
+                MavenCommandService.AdditionalValidCommands,
+                It.Is<CancellationToken>(x => !x.IsCancellationRequested),
+                It.Is<string[]>(y => this.ShouldBeEquivalentTo(y, cliParameters))))
+            .ReturnsAsync(new CommandLineExecutionResult
+            {
+                ExitCode = 0,
+            })
+            .Verifiable();
+
+        await this.mavenCommandService.GenerateDependenciesFileAsync(processRequest);
+
+        Mock.Verify(this.commandLineMock);
+    }
+
+    [TestMethod]
     public async Task GenerateDependenciesFile_WhenCancellationRequested_ThrowsOperationCanceledExceptionAsync()
     {
         var cts = new CancellationTokenSource();
