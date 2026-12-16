@@ -96,4 +96,14 @@ public class NuGetNuspecUtilitiesTests
         // The position should always be reset to 0
         stream.Position.Should().Be(0);
     }
+
+    [TestMethod]
+    public async Task GetNuspecBytesFromNuspecStream_FailsWhenStreamIsShorterThanLengthAsync()
+    {
+        using var stream = new MemoryStream([0xDE, 0xAD, 0xC0, 0xDE]);
+
+        var action = async () => await NuGetNuspecUtilities.GetNuspecBytesFromNuspecStreamAsync(stream, 10);
+
+        await action.Should().ThrowAsync<InvalidDataException>();
+    }
 }
