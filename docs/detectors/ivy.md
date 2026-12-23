@@ -6,6 +6,7 @@ Ivy detection depends on the following to successfully run:
 
 - Apache Ant CLI as part of your PATH (`ant` or `ant.bat` should be runnable from a given command line).
 - Java Development Kit (JDK) installed and configured for Ant.
+- Apache Ivy jar (e.g. `ivy-2.5.3.jar`) available to Ant, for example in `$ANT_HOME/lib` or `~/.ant/lib`. Ant does not include Ivy by default.
 - One or more `ivy.xml` files.
 - Optional `ivysettings.xml` files in the same directory as `ivy.xml` for repository configuration.
 
@@ -27,6 +28,8 @@ Full dependency graph generation is supported.
 ## Known limitations
 
 Ivy detection will not run if `ant` is unavailable in the PATH.
+
+If the Apache Ivy jar is not available to Ant, the Ant build fails with `Compile failed` and no components are reported for any `ivy.xml` file.
 
 The `ivy.xml` and `ivysettings.xml` files must be self-contained. Detection will fail if these files:
 - Rely on properties defined in the project's `build.xml`
