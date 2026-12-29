@@ -77,7 +77,9 @@ internal class PythonCommandService : IPythonCommandService
             pythonExecutable,
             null,
             new DirectoryInfo(workingDir),
-            $"-c \"import distutils.core; setup=distutils.core.run_setup('{formattedFilePath}'); print(setup.install_requires)\"");
+            "-c",
+            "import distutils.core, sys; setup=distutils.core.run_setup(sys.argv[1], []); print(setup.install_requires)",
+            formattedFilePath);
 
         if (command.ExitCode != 0)
         {
@@ -186,7 +188,7 @@ internal class PythonCommandService : IPythonCommandService
     public async Task<string> GetOsTypeAsync(string pythonPath)
     {
         var pythonCommand = await this.ResolvePythonAsync(pythonPath);
-        var versionResult = await this.commandLineInvocationService.ExecuteCommandAsync(pythonCommand, ["python3", "python2"], "-c", "\"import sys; print(sys.platform);\"");
+        var versionResult = await this.commandLineInvocationService.ExecuteCommandAsync(pythonCommand, ["python3", "python2"], "-c", "import sys; print(sys.platform);");
         return versionResult.ExitCode == 0 && string.IsNullOrEmpty(versionResult.StdErr) ? versionResult.StdOut.Trim() : null;
     }
 }

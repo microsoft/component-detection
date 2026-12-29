@@ -37,7 +37,7 @@ public interface ICommandLineInvocationService
     /// <param name="command">The command name to execute. Environment variables like PATH on windows will also be considered if the command is not an absolute path. </param>
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
     /// <param name="workingDirectory">The directory under which to execute the command.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to each candidate command.</param>
     /// <returns>Awaitable task with true if the command can be found in the local environment, false otherwise.</returns>
     public Task<bool> CanCommandBeLocatedAsync(string command, IEnumerable<string> additionalCandidateCommands = null, DirectoryInfo workingDirectory = null, params string[] parameters);
 
@@ -46,7 +46,7 @@ public interface ICommandLineInvocationService
     /// </summary>
     /// <param name="command">The command name to execute. Environment variables like PATH on windows will also be considered if the command is not an absolute path. </param>
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to each candidate command.</param>
     /// <returns>Awaitable task with true if the command can be found in the local environment, false otherwise.</returns>
     public Task<bool> CanCommandBeLocatedAsync(string command, IEnumerable<string> additionalCandidateCommands = null, params string[] parameters);
 
@@ -58,7 +58,7 @@ public interface ICommandLineInvocationService
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
     /// <param name="workingDirectory">The directory under which to run the command.</param>
     /// <param name="cancellationToken">Token used for cancelling the command.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to the command.</param>
     /// <returns>Awaitable task with the result of executing the command, including exit code.</returns>
     public Task<CommandLineExecutionResult> ExecuteCommandAsync(string command, IEnumerable<string> additionalCandidateCommands = null, DirectoryInfo workingDirectory = null, CancellationToken cancellationToken = default, params string[] parameters);
 
@@ -67,7 +67,7 @@ public interface ICommandLineInvocationService
     /// </summary>
     /// <param name="command">The command name to execute. Environment variables like PATH on windows will also be considered if the command is not an absolute path. </param>
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to the command.</param>
     /// <returns>Awaitable task with the result of executing the command, including exit code.</returns>
     [Obsolete($"This implementation of {nameof(ExecuteCommandAsync)} is deprecated. Please use a version with CancellationTokens.")]
     public Task<CommandLineExecutionResult> ExecuteCommandAsync(string command, IEnumerable<string> additionalCandidateCommands = null, params string[] parameters);
@@ -78,7 +78,7 @@ public interface ICommandLineInvocationService
     /// <param name="command">The command name to execute. Environment variables like PATH on windows will also be considered if the command is not an absolute path. </param>
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
     /// <param name="workingDirectory">The directory under which to run the command.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to the command.</param>
     /// <returns>Awaitable task with the result of executing the command, including exit code.</returns>
     [Obsolete($"This implementation of {nameof(ExecuteCommandAsync)} is deprecated. Please use a version with CancellationTokens.")]
     public Task<CommandLineExecutionResult> ExecuteCommandAsync(string command, IEnumerable<string> additionalCandidateCommands = null, DirectoryInfo workingDirectory = null, params string[] parameters);
@@ -90,7 +90,7 @@ public interface ICommandLineInvocationService
     /// <param name="command">The command name to execute. Environment variables like PATH on windows will also be considered if the command is not an absolute path. </param>
     /// <param name="additionalCandidateCommands">Other commands that could satisfy the need for the first command. Assumption is that they all share similar calling patterns.</param>
     /// <param name="cancellationToken">Token used for cancelling the command.</param>
-    /// <param name="parameters">The parameters that should be passed to the command. The parameters will be space-joined.</param>
+    /// <param name="parameters">The arguments to pass to the command.</param>
     /// <returns>Awaitable task with the result of executing the command, including exit code.</returns>
     public Task<CommandLineExecutionResult> ExecuteCommandAsync(string command, IEnumerable<string> additionalCandidateCommands = null, CancellationToken cancellationToken = default, params string[] parameters);
 }
