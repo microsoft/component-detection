@@ -59,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           curl -v -L -u "octocat:$GH_TOKEN" -o output.zip "$DOWNLOAD_URL"
-          unzip output.zip
+          pwsh -NoProfile -Command "Expand-Archive -Path output.zip -DestinationPath . -Force"
           rm output.zip
 
       - name: Setup .NET Core
