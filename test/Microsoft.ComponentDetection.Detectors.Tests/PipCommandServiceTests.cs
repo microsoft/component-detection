@@ -501,7 +501,9 @@ public class PipCommandServiceTests
         this.envVarService.Setup(x => x.IsEnvironmentVariableValueTrue("PipReportIgnoreFileLevelIndexUrl")).Returns(true);
         this.commandLineInvokationService.Setup(x => x.CanCommandBeLocatedAsync("pip", It.IsAny<IEnumerable<string>>(), "--version")).ReturnsAsync(true);
 
-        this.fileUtilityService.Setup(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), "--index-url", "-i"))
+        string[] removalIndicators = null;
+        this.fileUtilityService.Setup(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), It.IsAny<string[]>()))
+            .Callback<string, string[]>((_, indicators) => removalIndicators = indicators)
             .Returns(("C:/asdf/temp.requirements.txt", true))
             .Verifiable();
         this.fileUtilityService.Setup(x => x.ReadAllTextAsync(It.IsAny<FileInfo>()))
@@ -526,6 +528,7 @@ public class PipCommandServiceTests
         var (report, reportFile) = await service.GenerateInstallationReportAsync(testPath);
         this.fileUtilityService.Verify();
         this.commandLineInvokationService.Verify();
+        removalIndicators.Should().BeEquivalentTo("--index-url", "-i", "--extra-index-url", "--find-links", "-f", "--trusted-host", "--no-index");
     }
 
     [TestMethod]
@@ -536,7 +539,7 @@ public class PipCommandServiceTests
         this.envVarService.Setup(x => x.IsEnvironmentVariableValueTrue("PipReportIgnoreFileLevelIndexUrl")).Returns(true);
         this.commandLineInvokationService.Setup(x => x.CanCommandBeLocatedAsync("pip", It.IsAny<IEnumerable<string>>(), "--version")).ReturnsAsync(true);
 
-        this.fileUtilityService.Setup(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), "--index-url", "-i"))
+        this.fileUtilityService.Setup(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), It.IsAny<string[]>()))
             .Returns((null, false))
             .Verifiable();
         this.fileUtilityService.Setup(x => x.ReadAllTextAsync(It.IsAny<FileInfo>()))
@@ -591,7 +594,7 @@ public class PipCommandServiceTests
             this.logger.Object);
 
         var (report, reportFile) = await service.GenerateInstallationReportAsync(testPath);
-        this.fileUtilityService.Verify(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), "--index-url", "-i"), Times.Never);
+        this.fileUtilityService.Verify(x => x.DuplicateFileWithoutLines(It.IsAny<string>(), It.IsAny<string[]>()), Times.Never);
         this.commandLineInvokationService.Verify();
     }
 

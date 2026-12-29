@@ -68,6 +68,6 @@ The environment variable `PipReportFileLevelTimeoutSeconds` is used to control t
 
 The environment variable `PipReportDisableFastDeps` is used to disable the fast deps feature in PipReport.
 
-The enviroment variable `PipReportIgnoreFileLevelIndexUrl` is used to ignore the `--index-url` argument that can be provided in the requirements.txt file: https://pip.pypa.io/en/stable/cli/pip_install/#install-index-url
+The enviroment variable `PipReportIgnoreFileLevelIndexUrl` is used to ignore package source options that can be provided in the requirements.txt file (`--index-url`/`-i`, `--extra-index-url`, `--find-links`/`-f`, `--trusted-host`, and `--no-index`), so that pip resolves packages only from the index configured for the build (`PIP_INDEX_URL` or pip defaults). Options in nested files referenced with `-r` or `-c` are not removed. This setting keeps the report consistent with the build's package source; it is not a security control. Which package sources pip can reach is determined by the build environment, for example network policy and pip configuration. See the [requirements file format](https://pip.pypa.io/en/stable/reference/requirements-file-format/#global-options) for the supported options.
 
 The enviroment variable `PipReportPersistReports` allows the PipReport detector to persist the reports that it generates, rather than cleaning them up after constructing the dependency graph.

@@ -47,7 +47,7 @@ When set to "true", disables the fast deps feature in PipReport.
 
 ## `PipReportIgnoreFileLevelIndexUrl`
 
-When set to "true", ignores the `--index-url` argument that can be provided in the requirements.txt file.
+When set to "true", ignores package source options that can be provided in the requirements.txt file (`--index-url`/`-i`, `--extra-index-url`, `--find-links`/`-f`, `--trusted-host`, and `--no-index`), so that pip resolves packages only from the index configured for the build (`PIP_INDEX_URL` or pip defaults). Options in nested files referenced with `-r` or `-c` are not removed. This setting keeps the report consistent with the build's package source; it is not a security control. Which package sources pip can reach is determined by the build environment, for example network policy and pip configuration.
 See [pip install documentation](https://pip.pypa.io/en/stable/cli/pip_install/#install-index-url) for more details.
 
 ## `PipReportPersistReports`
