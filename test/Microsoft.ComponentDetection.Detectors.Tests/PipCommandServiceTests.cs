@@ -528,7 +528,7 @@ public class PipCommandServiceTests
         var (report, reportFile) = await service.GenerateInstallationReportAsync(testPath);
         this.fileUtilityService.Verify();
         this.commandLineInvokationService.Verify();
-        removalIndicators.Should().BeEquivalentTo("--index-url", "-i", "--extra-index-url", "--find-links", "-f", "--trusted-host", "--no-index");
+        removalIndicators.Should().BeEquivalentTo("--index-url", "-i", "--pypi-url", "--extra-index-url", "--no-index");
     }
 
     [TestMethod]
