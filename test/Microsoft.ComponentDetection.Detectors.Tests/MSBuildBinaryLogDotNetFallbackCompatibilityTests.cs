@@ -336,7 +336,8 @@ public class MSBuildBinaryLogDotNetFallbackCompatibilityTests
             "dotnet",
             default,
             new DirectoryInfo(projectDir),
-            $"restore \"{csprojPath}\"");
+            "restore",
+            csprojPath);
 
         if (result.ExitCode != 0)
         {
