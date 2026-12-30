@@ -191,6 +191,12 @@ public sealed class ComposerComponentDetector : FileComponentDetector
         try
         {
             var projectDirectory = Path.GetDirectoryName(location)!;
+            if (OperatingSystem.IsWindows() && projectDirectory.IndexOfAny(['%', '!']) >= 0)
+            {
+                this.Logger.LogWarning("Composer platform inventory cannot safely pass project directory {Directory} to the command line; continuing with package files only.", projectDirectory);
+                return;
+            }
+
             string[] arguments = ["--no-plugins", "--no-scripts", "--no-interaction", "--no-ansi", "--working-dir", projectDirectory, "show", "--platform", "--format", "json"];
             result = await this.commandLineInvocationService.ExecuteCommandAsync(
                 ComposerName, [$"{ComposerName}.cmd", $"{ComposerName}.bat"], workingDirectory: null, cancellationToken: timeout.Token, parameters: arguments);

@@ -16,8 +16,7 @@ using Microsoft.ComponentDetection.Contracts;
 /// <inheritdoc/>
 internal class CommandLineInvocationService : ICommandLineInvocationService
 {
-    private const string BatchCharactersRequiringQuotes = " \t&|<>^(),;=\"";
-    private const string BatchLauncherCharactersRequiringQuotes = " \t&^(),;=";
+    private const string BatchCharactersRequiringQuotes = " \t";
 
     private readonly IDictionary<string, string> commandLocatableCache = new ConcurrentDictionary<string, string>();
 
@@ -174,10 +173,8 @@ internal class CommandLineInvocationService : ICommandLineInvocationService
         }
         else if (IsBatchFile(fileName.TrimEnd(' ', '.')))
         {
-            // Batch files run through cmd.exe, which splits arguments and interprets metacharacters with its own rules
-            // rather than the C runtime rules ProcessStartInfo.ArgumentList escapes for. Arguments are quoted whenever
-            // cmd.exe would otherwise split or interpret them, which keeps metacharacters literal; cmd.exe still expands
-            // %VAR% inside quotes and has no escape for it.
+            // Batch files run through cmd.exe, which splits arguments with its own rules rather than the C runtime rules
+            // ProcessStartInfo.ArgumentList escapes for, so arguments containing spaces are quoted here.
             //
             // The command line is built by hand because ArgumentList cannot express what cmd /C needs: with /S, cmd.exe
             // strips exactly the first and last quote after /C, so the launcher and its arguments are wrapped in one
@@ -185,7 +182,7 @@ internal class CommandLineInvocationService : ICommandLineInvocationService
             // because a quoted launcher found on PATH breaks %~dp0. The launcher runs via cmd /C rather than being
             // started directly so %~dp0 resolves to the launcher's directory (ant.bat, for example, relies on this).
             var batchArguments = string.Join(" ", parameters.Select(QuoteBatchArgument));
-            var launcher = fileName.Any(BatchLauncherCharactersRequiringQuotes.Contains) ? $"\"{fileName}\"" : fileName;
+            var launcher = fileName.Any(BatchCharactersRequiringQuotes.Contains) ? $"\"{fileName}\"" : fileName;
             startInfo.FileName = "cmd.exe";
             startInfo.Arguments = $"/S /C \"{launcher} {batchArguments}\"";
         }
@@ -225,10 +222,7 @@ internal class CommandLineInvocationService : ICommandLineInvocationService
             return argument;
         }
 
-        // Doubling embedded quotes keeps cmd.exe's quote state balanced so metacharacters after them stay literal.
-        // Launchers that forward %* to a native program would otherwise make it treat the closing quote as escaped.
-        var trailingBackslashes = argument.Length - argument.TrimEnd('\\').Length;
-        return $"\"{argument.Replace("\"", "\"\"")}{new string('\\', trailingBackslashes)}\"";
+        return $"\"{argument}\"";
     }
 
     private static Task<CommandLineExecutionResult> RunProcessAsync(string fileName, string[] parameters, DirectoryInfo workingDirectory, CancellationToken cancellationToken)

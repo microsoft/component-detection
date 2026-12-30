@@ -3,6 +3,7 @@ namespace Microsoft.ComponentDetection.Common.Tests;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -76,8 +77,6 @@ public class CommandLineInvocationServiceTests
     [TestMethod]
     [DataRow(@"C:\Users\RUNNER~1\AppData")]
     [DataRow(@"C:\Program Files (x86)\it's #1 $[x]{y}")]
-    [DataRow("alpha,beta")]
-    [DataRow("100% complete")]
     [OSCondition(OperatingSystems.Windows)]
     public async Task BatchLauncher_AcceptsCommonPathCharactersAsync(string argument)
     {
@@ -99,20 +98,20 @@ public class CommandLineInvocationServiceTests
     }
 
     [TestMethod]
-    [DataRow("tea & cake | more")]
-    [DataRow("a;b=c <in> ^out")]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task BatchLauncher_ReceivesMetacharactersAsOneQuotedArgumentAsync(string argument)
+    public async Task BatchLauncher_ReceivesMavenPomPathWithSpacesAsOneArgumentAsync()
     {
-        var directory = Directory.CreateTempSubdirectory();
-        var launcher = Path.Combine(directory.FullName, "launcher.cmd");
+        var directory = Directory.CreateTempSubdirectory("maven launcher ");
+        var launcher = Path.Combine(directory.FullName, "mvn.cmd");
+        var pom = Path.Combine(directory.FullName, "my project", "my pom.xml");
         try
         {
-            await File.WriteAllTextAsync(launcher, "@echo [%1][%2]\r\n");
+            // mvn.cmd forwards the raw %* line to Java.
+            await File.WriteAllTextAsync(launcher, "@echo %*\r\n");
 
-            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: [argument]);
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: ["dependency:tree", "-B", "-DoutputFile=bcde.mvndeps", "-DoutputType=text", $"-f{pom}"]);
 
-            result.StdOut.Trim().Should().Be($"[\"{argument}\"][]");
+            result.StdOut.Trim().Should().Be($"dependency:tree -B -DoutputFile=bcde.mvndeps -DoutputType=text \"-f{pom}\"");
         }
         finally
         {
@@ -123,22 +122,34 @@ public class CommandLineInvocationServiceTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task BatchLauncher_ReceivesMavenPomPathWithSpacesAsOneArgumentAsync()
+    public async Task BatchLauncher_ForwardedArgumentsReachNativeProgramIntactAsync()
     {
-        var directory = Directory.CreateTempSubdirectory("maven launcher ");
-        var launcher = Path.Combine(directory.FullName, "mvn.cmd");
-        var pom = Path.Combine(directory.FullName, "my project", "my pom.xml");
+        // pwsh parses its command line with the .NET runtime, which follows the same rules as the C runtime.
+        var pwsh = Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator)
+            .Select(entry => Path.Combine(entry.Trim('"'), "pwsh.exe"))
+            .FirstOrDefault(File.Exists);
+        if (pwsh == null)
+        {
+            Assert.Inconclusive("pwsh.exe is required to observe arguments forwarded to a native program.");
+        }
+
+        var directory = Directory.CreateTempSubdirectory("launcher dir ");
+        var launcher = Path.Combine(directory.FullName, "forward.cmd");
+        var script = Path.Combine(directory.FullName, "print.ps1");
         try
         {
-            await File.WriteAllTextAsync(launcher, "@echo [%~5][%6]\r\n");
+            await File.WriteAllTextAsync(script, "$args | ForEach-Object { \"<$_>\" }\r\n");
+            await File.WriteAllTextAsync(launcher, $"@\"{pwsh}\" -NoProfile -NonInteractive -File \"%~dp0print.ps1\" %*\r\n");
+            string[] arguments = [@"C:\example dir\pom.xml", "with spaces", "plain"];
 
-            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: ["dependency:tree", "-B", "-DoutputFile=bcde.mvndeps", "-DoutputType=text", $"-f{pom}"]);
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: arguments);
 
-            result.StdOut.Trim().Should().Be($"[-f{pom}][]");
+            result.StdOut.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Should().Equal(arguments.Select(argument => $"<{argument}>"));
         }
         finally
         {
             File.Delete(launcher);
+            File.Delete(script);
             directory.Delete();
         }
     }

@@ -525,6 +525,21 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
     }
 
     [TestMethod]
+    [DataRow("project%PATH%")]
+    [DataRow("project!PATH!")]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task ShellExpandedProjectPaths_WarnWithoutRunningInventoryAsync(string directory)
+    {
+        var location = Path.Combine(Path.GetTempPath(), directory, "composer.lock");
+        var (_, recorder) = await this.DetectorTestUtility.WithFile("composer.lock", """{"packages":[{"name":"vendor/app","version":"1"}]}""", fileLocation: location).ExecuteDetectorAsync();
+
+        recorder.GetDetectedComponents().Select(component => component.Component.Id).Should().Equal("vendor/app 1 - Composer");
+        this.VerifyWarning("cannot safely pass project directory", Times.Once());
+        this.commands.Verify(value => value.IsCommandLineExecution(), Times.Once());
+        this.commands.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
     public async Task NonzeroExit_WarnsWithoutReportingPartialOutputAsync()
     {
         this.WithOutput("""{"platform":[{"name":"php","version":"8.4.27"}]}""", exitCode: 1);
