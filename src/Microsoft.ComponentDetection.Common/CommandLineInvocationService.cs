@@ -16,7 +16,7 @@ using Microsoft.ComponentDetection.Contracts;
 /// <inheritdoc/>
 internal class CommandLineInvocationService : ICommandLineInvocationService
 {
-    private const string BatchCharactersRequiringQuotes = " \t";
+    private const string BatchCharactersRequiringQuotes = " \t&|<>^()";
 
     private readonly IDictionary<string, string> commandLocatableCache = new ConcurrentDictionary<string, string>();
 
