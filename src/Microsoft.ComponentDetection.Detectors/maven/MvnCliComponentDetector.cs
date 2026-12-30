@@ -81,6 +81,7 @@ public class MvnCliComponentDetector : FileComponentDetector
     private const string ArtifactIdSelector = "artifactId";
     private const string VersionSelector = "version";
     private const int MaxPropertyExpansionDepth = 100;
+    private const int MaxCoordinateLength = 5 * 1024;
 
     private static readonly Regex PropertyReferenceRegex = new(
         @"\$\{([^{}]+)\}",
@@ -236,38 +237,67 @@ public class MvnCliComponentDetector : FileComponentDetector
         var resolvedProperties = new Dictionary<string, string>(StringComparer.Ordinal);
         var activeProperties = new HashSet<string>(StringComparer.Ordinal);
 
-        string ResolveTemplate(string value, int depth) =>
-            depth >= MaxPropertyExpansionDepth
-                ? value
-                : PropertyReferenceRegex.Replace(
-                value,
-                match =>
+        static bool TryAppend(StringBuilder resolvedValue, ReadOnlySpan<char> textToAppend)
+        {
+            if (resolvedValue.Length + textToAppend.Length > MaxCoordinateLength)
             {
-                var variable = match.Groups[1].Value;
-                if (resolvedProperties.TryGetValue(variable, out var resolvedProperty))
+                return false;
+            }
+
+            resolvedValue.Append(textToAppend);
+            return true;
+        }
+
+        string ExpandPropertyReferences(string textWithReferences, int depth)
+        {
+            if (depth >= MaxPropertyExpansionDepth || !ContainsPropertyReference(textWithReferences))
+            {
+                return textWithReferences.Length <= MaxCoordinateLength ? textWithReferences : null;
+            }
+
+            var expandedText = new StringBuilder();
+            var literalStart = 0;
+            foreach (var match in PropertyReferenceRegex.EnumerateMatches(textWithReferences))
+            {
+                if (!TryAppend(expandedText, textWithReferences.AsSpan(literalStart, match.Index - literalStart)))
                 {
-                    return resolvedProperty;
+                    return null;
                 }
 
-                if (!activeProperties.Add(variable))
+                var variable = textWithReferences.Substring(match.Index + 2, match.Length - 3);
+                if (!resolvedProperties.TryGetValue(variable, out var resolvedProperty)
+                    && activeProperties.Add(variable))
                 {
-                    return match.Value;
-                }
+                    var propertyValue = resolveProperty(variable);
+                    if (propertyValue != null)
+                    {
+                        resolvedProperty = ExpandPropertyReferences(propertyValue, depth + 1);
+                        if (resolvedProperty == null)
+                        {
+                            return null;
+                        }
 
-                var propertyValue = resolveProperty(variable);
-                if (propertyValue == null)
-                {
+                        resolvedProperties[variable] = resolvedProperty;
+                    }
+
                     activeProperties.Remove(variable);
-                    return match.Value;
                 }
 
-                resolvedProperty = ResolveTemplate(propertyValue, depth + 1);
-                activeProperties.Remove(variable);
-                resolvedProperties[variable] = resolvedProperty;
-                return resolvedProperty;
-            });
+                var replacement = resolvedProperty == null
+                    ? textWithReferences.AsSpan(match.Index, match.Length)
+                    : resolvedProperty.AsSpan();
+                if (!TryAppend(expandedText, replacement))
+                {
+                    return null;
+                }
 
-        return ResolveTemplate(template, 0);
+                literalStart = match.Index + match.Length;
+            }
+
+            return TryAppend(expandedText, textWithReferences.AsSpan(literalStart)) ? expandedText.ToString() : null;
+        }
+
+        return ExpandPropertyReferences(template, 0);
     }
 
     private static string ResolvePropertiesFromLocalOnly(
@@ -764,7 +794,8 @@ public class MvnCliComponentDetector : FileComponentDetector
                     var resolvedArtifactId = ResolvePropertiesFromLocalOnly(artifactId, localVariables);
                     var resolvedVersion = ResolvePropertiesFromLocalOnly(versionRef, localVariables);
 
-                    if (!ContainsPropertyReference(resolvedGroupId)
+                    if (resolvedGroupId != null && resolvedArtifactId != null && resolvedVersion != null
+                        && !ContainsPropertyReference(resolvedGroupId)
                         && !ContainsPropertyReference(resolvedArtifactId)
                         && !ContainsPropertyReference(resolvedVersion))
                     {
@@ -1185,6 +1216,16 @@ public class MvnCliComponentDetector : FileComponentDetector
                     pendingComponent.VersionTemplate,
                     pendingComponent.FilePath);
 
+                if (resolvedGroupId == null || resolvedArtifactId == null || resolvedVersion == null)
+                {
+                    skippedCount++;
+                    this.Logger.LogDebug(
+                        "{DetectorId}: Maven property expansion exceeded the coordinate length limit. Skipping dependency in {File}.",
+                        this.Id,
+                        pendingComponent.FilePath);
+                    continue;
+                }
+
                 if (!ContainsPropertyReference(resolvedGroupId)
                     && !ContainsPropertyReference(resolvedArtifactId)
                     && !ContainsPropertyReference(resolvedVersion))
@@ -1218,7 +1259,7 @@ public class MvnCliComponentDetector : FileComponentDetector
             }
         }
 
-        this.LogDebugWithId($"Third pass (variable resolution) completed: {resolvedCount} components resolved, {skippedCount} skipped due to unresolved variables");
+        this.LogDebugWithId($"Third pass (variable resolution) completed: {resolvedCount} components resolved, {skippedCount} skipped");
     }
 
     /// <summary>
@@ -1228,7 +1269,7 @@ public class MvnCliComponentDetector : FileComponentDetector
     /// </summary>
     /// <param name="template">The coordinate template containing Maven property references.</param>
     /// <param name="requestingFilePath">The file path of the POM requesting the variable resolution.</param>
-    /// <returns>The template with all hierarchy-defined properties resolved.</returns>
+    /// <returns>The template with all hierarchy-defined properties resolved, or null if expansion exceeded a limit.</returns>
     private string ResolvePropertiesWithHierarchyAwareness(string template, string requestingFilePath)
     {
         var unresolvedVariables = new HashSet<string>(StringComparer.Ordinal);

@@ -265,6 +265,62 @@ public class MvnCliDetectorTests : BaseDetectorTest<MvnCliComponentDetector>
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StaticParser_EnforcesCoordinateLengthLimitAndContinues_Async(bool inheritProperty)
+    {
+        this.mavenCommandServiceMock.Setup(x => x.MavenCLIExistsAsync())
+            .ReturnsAsync(false);
+        this.fileUtilityServiceMock.Setup(x => x.Exists(It.Is<string>(s => s.EndsWith("pom.xml") && !s.Contains("module"))))
+            .Returns(true);
+
+        var segment = new string('1', 2560);
+        var properties = $"<properties><segment>{segment}</segment></properties>";
+        var parentPom = $$"""
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+                <groupId>com.test</groupId>
+                <artifactId>parent</artifactId>
+                <version>1.0.0</version>
+                {{(inheritProperty ? properties : string.Empty)}}
+            </project>
+            """;
+        var childPom = $$"""
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+                <parent>
+                    <groupId>com.test</groupId>
+                    <artifactId>parent</artifactId>
+                    <version>1.0.0</version>
+                </parent>
+                <artifactId>child</artifactId>
+                {{(inheritProperty ? string.Empty : properties)}}
+                <dependencies>
+                    <dependency>
+                        <groupId>com.test</groupId>
+                        <artifactId>over-limit</artifactId>
+                        <version>${segment}${segment}0</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>com.test</groupId>
+                        <artifactId>at-limit</artifactId>
+                        <version>${segment}${segment}</version>
+                    </dependency>
+                </dependencies>
+            </project>
+            """;
+
+        var (detectorResult, componentRecorder) = await this.DetectorTestUtility
+            .WithFile("pom.xml", parentPom)
+            .WithFile("module/pom.xml", childPom)
+            .ExecuteDetectorAsync();
+
+        detectorResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        var component = componentRecorder.GetDetectedComponents().Should().ContainSingle().Which.Component
+            .Should().BeOfType<MavenComponent>().Which;
+        component.ArtifactId.Should().Be("at-limit");
+        component.Version.Should().Be(segment + segment);
+    }
+
+    [TestMethod]
     public async Task WhenMavenCliNotAvailable_DetectsMultipleDependencies_Async()
     {
         // Arrange
