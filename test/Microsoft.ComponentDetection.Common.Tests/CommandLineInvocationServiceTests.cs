@@ -3,6 +3,7 @@ namespace Microsoft.ComponentDetection.Common.Tests;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +29,230 @@ public class CommandLineInvocationServiceTests
     {
         var result = await this.commandLineService.CanCommandBeLocatedAsync("cmd.exe", default, "/C");
         result.Should().BeTrue();
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task NativeExecutable_ReceivesPathAsOneArgumentAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var fileName = Path.Combine(directory.FullName, "project & resources.txt");
+        try
+        {
+            await File.WriteAllTextAsync(fileName, "expected content");
+            var findstr = Path.Combine(Environment.SystemDirectory, "findstr.exe");
+
+            var result = await this.commandLineService.ExecuteCommandAsync(findstr, workingDirectory: directory, cancellationToken: default, parameters: ["/L", "expected", fileName]);
+
+            result.StdOut.Trim().Should().Be("expected content");
+        }
+        finally
+        {
+            File.Delete(fileName);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_PreservesSpacesInPathAndArgumentAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var launcher = Path.Combine(directory.FullName, "batch launcher.CMD");
+        try
+        {
+            await File.WriteAllTextAsync(launcher, "@echo \"%~1\"%~2\r\n");
+
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: ["path with spaces", string.Empty]);
+
+            result.StdOut.Trim().Should().Be("\"path with spaces\"");
+        }
+        finally
+        {
+            File.Delete(launcher);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(@"C:\Users\RUNNER~1\AppData")]
+    [DataRow(@"C:\Program Files (x86)\it's #1 $[x]{y}")]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_AcceptsCommonPathCharactersAsync(string argument)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var launcher = Path.Combine(directory.FullName, "launcher.cmd");
+        try
+        {
+            await File.WriteAllTextAsync(launcher, "@echo %~1\r\n");
+
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: [argument]);
+
+            result.StdOut.Trim().Should().Be(argument);
+        }
+        finally
+        {
+            File.Delete(launcher);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_ReceivesMavenPomPathWithSpacesAsOneArgumentAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory("maven launcher ");
+        var launcher = Path.Combine(directory.FullName, "mvn.cmd");
+        var pom = Path.Combine(directory.FullName, "my project", "my pom.xml");
+        try
+        {
+            // mvn.cmd forwards the raw %* line to Java.
+            await File.WriteAllTextAsync(launcher, "@echo %*\r\n");
+
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: ["dependency:tree", "-B", "-DoutputFile=bcde.mvndeps", "-DoutputType=text", $"-f{pom}"]);
+
+            result.StdOut.Trim().Should().Be($"dependency:tree -B -DoutputFile=bcde.mvndeps -DoutputType=text \"-f{pom}\"");
+        }
+        finally
+        {
+            File.Delete(launcher);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_ForwardedArgumentsReachNativeProgramIntactAsync()
+    {
+        // pwsh parses its command line with the .NET runtime, which follows the same rules as the C runtime.
+        var pwsh = Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator)
+            .Select(entry => Path.Combine(entry.Trim('"'), "pwsh.exe"))
+            .FirstOrDefault(File.Exists);
+        if (pwsh == null)
+        {
+            Assert.Inconclusive("pwsh.exe is required to observe arguments forwarded to a native program.");
+        }
+
+        var directory = Directory.CreateTempSubdirectory("launcher dir ");
+        var launcher = Path.Combine(directory.FullName, "forward.cmd");
+        var script = Path.Combine(directory.FullName, "print.ps1");
+        try
+        {
+            await File.WriteAllTextAsync(script, "$args | ForEach-Object { \"<$_>\" }\r\n");
+            await File.WriteAllTextAsync(launcher, $"@\"{pwsh}\" -NoProfile -NonInteractive -File \"%~dp0print.ps1\" %*\r\n");
+            string[] arguments = [@"C:\example dir\pom.xml", "with spaces", "plain"];
+
+            var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: arguments);
+
+            result.StdOut.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Should().Equal(arguments.Select(argument => $"<{argument}>"));
+        }
+        finally
+        {
+            File.Delete(launcher);
+            File.Delete(script);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_OnPathResolvesItsOwnDirectoryAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var launcher = Path.Combine(directory.FullName, "path-launcher-test.cmd");
+        var path = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            await File.WriteAllTextAsync(launcher, "@echo %~dp0\r\n");
+            Environment.SetEnvironmentVariable("PATH", $"{directory.FullName};{path}");
+
+            var result = await this.commandLineService.ExecuteCommandAsync("path-launcher-test.cmd", workingDirectory: null, cancellationToken: default);
+
+            result.StdOut.Trim().Should().Be(directory.FullName + Path.DirectorySeparatorChar);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", path);
+            File.Delete(launcher);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task BatchLauncher_RelativePathResolvesFromWorkingDirectoryAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var launcher = Path.Combine(directory.FullName, "relative-launcher.cmd");
+        try
+        {
+            await File.WriteAllTextAsync(launcher, "@echo found\r\n");
+
+            var result = await this.commandLineService.ExecuteCommandAsync(@".\relative-launcher.cmd", workingDirectory: directory, cancellationToken: default);
+
+            result.StdOut.Trim().Should().Be("found");
+        }
+        finally
+        {
+            File.Delete(launcher);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task UppercaseCmdExtension_RunsDirectlyOutsideWindowsAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var script = Path.Combine(directory.FullName, "tool.CMD");
+        try
+        {
+            await File.WriteAllTextAsync(script, "#!/bin/sh\necho \"$1\"\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            var result = await this.commandLineService.ExecuteCommandAsync(script, workingDirectory: null, cancellationToken: default, parameters: ["path with spaces"]);
+
+            result.StdOut.Trim().Should().Be("path with spaces");
+        }
+        finally
+        {
+            File.Delete(script);
+            directory.Delete();
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task LowercaseCmdExtension_RunsThroughCmdExeOutsideWindowsAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var shell = Path.Combine(directory.FullName, "cmd.exe");
+        var path = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            await File.WriteAllTextAsync(shell, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            Environment.SetEnvironmentVariable("PATH", $"{directory.FullName}{Path.PathSeparator}{path}");
+
+            var result = await this.commandLineService.ExecuteCommandAsync("tool.cmd", workingDirectory: null, cancellationToken: default, parameters: ["path with spaces"]);
+
+            result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().Equal("/C", "tool.cmd", "path with spaces");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", path);
+            File.Delete(shell);
+            directory.Delete();
+        }
     }
 
     [TestMethod]

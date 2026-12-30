@@ -75,7 +75,7 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
         string[] expectedCandidates = ["composer.cmd", "composer.bat"];
         foreach (var projectDirectory in new[] { Path.GetDirectoryName(rootLocation), Path.GetDirectoryName(childLocation) })
         {
-            string[] expectedArguments = ["--no-plugins", "--no-scripts", "--no-interaction", "--no-ansi", $"--working-dir=\"{projectDirectory}\"", "show", "--platform", "--format=json"];
+            string[] expectedArguments = ["--no-plugins", "--no-scripts", "--no-interaction", "--no-ansi", "--working-dir", projectDirectory, "show", "--platform", "--format", "json"];
             this.commands.Verify(
                 value => value.ExecuteCommandAsync(
                     "composer",
@@ -122,13 +122,13 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
         this.WithOutput("""{"platform":[{"name":"php","version":"8.4.27","direct-dependency":true},{"name":"ext-json","version":"8.4.27","direct-dependency":false}]}""");
         var rootLocation = Path.Combine(Path.GetTempPath(), "composer.json");
         var childLocation = Path.Combine(Path.GetTempPath(), "child", "composer.json");
-        var childArgument = $"--working-dir=\"{Path.GetDirectoryName(childLocation)}\"";
+        var childDirectory = Path.GetDirectoryName(childLocation);
         this.commands.Setup(value => value.ExecuteCommandAsync(
                 "composer",
                 It.IsAny<IEnumerable<string>>(),
                 null,
                 It.IsAny<CancellationToken>(),
-                It.Is<string[]>(arguments => arguments.Contains(childArgument))))
+                It.Is<string[]>(arguments => arguments.Contains(childDirectory))))
             .ReturnsAsync(new CommandLineExecutionResult
             {
                 ExitCode = 0,
@@ -179,9 +179,9 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
             .BeEquivalentTo(["php 8.4.27 - PhpSdk", "vendor/app 1.0 - Composer", "vendor/nested 2.0 - Composer", "vendor/independent 3.0 - Composer"]);
         recorder.GetDependencyGraphsByLocation()[vendorLocation].GetAllExplicitlyReferencedComponents().Should().Equal("vendor/nested 2.0 - Composer");
         this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.IsAny<string[]>()), Times.Exactly(2));
-        var vendorArgument = $"--working-dir=\"{Path.GetDirectoryName(vendorLocation)}\"";
+        var vendorProjectDirectory = Path.GetDirectoryName(vendorLocation);
         this.commands.Verify(
-            value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(vendorArgument))),
+            value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(vendorProjectDirectory))),
             Times.Never);
     }
 
@@ -254,8 +254,7 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
 
         foreach (var directory in new[] { ownerDirectory, Path.GetDirectoryName(independentLocation) })
         {
-            var argument = $"--working-dir=\"{directory}\"";
-            this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))), Times.Once());
+            this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(directory))), Times.Once());
         }
 
         this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.IsAny<string[]>()), Times.Exactly(2));
@@ -280,8 +279,7 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
         recorder.GetDetectedComponents().Select(component => component.Component.Id).Should().BeEquivalentTo(["php 8.4.27 - PhpSdk", "acme/locked 1.0 - Composer"]);
         recorder.GetDependencyGraphsByLocation().Keys.Should().NotContain(Path.Combine(externalDirectory, "composer.json"));
         recorder.GetSkippedComponents().Should().BeEmpty();
-        var argument = $"--working-dir=\"{ownerDirectory}\"";
-        this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))), Times.Once());
+        this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(ownerDirectory))), Times.Once());
         this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.IsAny<string[]>()), Times.Once());
     }
 
@@ -329,7 +327,7 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
         recorder.GetSkippedComponents().Should().BeEmpty();
         foreach (var location in new[] { firstLocation, secondLocation })
         {
-            var argument = $"--working-dir=\"{Path.GetDirectoryName(location)}\"";
+            var argument = Path.GetDirectoryName(location);
             this.commands.Verify(value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))), Times.Once());
         }
 
@@ -518,26 +516,11 @@ public class ComposerPlatformTests : BaseDetectorTest<ComposerComponentDetector>
     {
         this.WithOutput("""{"platform":[]}""");
         var projectDirectory = Path.Combine(Path.GetTempPath(), "project with spaces & symbols");
-        var argument = $"--working-dir=\"{projectDirectory}\"";
 
         await this.DetectorTestUtility.WithFile("composer.lock", "{}", fileLocation: Path.Combine(projectDirectory, "composer.lock")).ExecuteDetectorAsync();
 
         this.commands.Verify(
-            value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))),
-            Times.Once());
-    }
-
-    [TestMethod]
-    public async Task FilesystemRoot_IsPassedWithoutEscapingTheClosingQuoteAsync()
-    {
-        this.WithOutput("""{"platform":[]}""");
-        var root = Path.GetPathRoot(Path.GetTempPath());
-        var argument = $"--working-dir=\"{root}.\"";
-
-        await this.DetectorTestUtility.WithFile("composer.lock", "{}", fileLocation: Path.Combine(root, "composer.lock")).ExecuteDetectorAsync();
-
-        this.commands.Verify(
-            value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(argument))),
+            value => value.ExecuteCommandAsync("composer", It.IsAny<IEnumerable<string>>(), null, It.IsAny<CancellationToken>(), It.Is<string[]>(arguments => arguments.Contains(projectDirectory))),
             Times.Once());
     }
 

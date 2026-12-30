@@ -137,16 +137,16 @@ internal class PipCommandService : IPipCommandService
         var reportFile = new FileInfo(Path.Combine(workingDir.FullName, reportName));
 
         FileInfo duplicateFile = null;
-        string pipReportCommand;
+        List<string> pipReportArguments;
         try
         {
             if (path.EndsWith(".py"))
             {
-                pipReportCommand = "install -e .";
+                pipReportArguments = ["install", "-e", "."];
             }
             else if (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             {
-                pipReportCommand = "install -r requirements.txt";
+                pipReportArguments = ["install", "-r", "requirements.txt"];
                 if (this.environmentService.IsEnvironmentVariableValueTrue(PipReportIgnoreFileLevelIndexUrlEnvVar))
                 {
                     // check for --index-url in requirements.txt and remove it from the file, since we want to use PIP_INDEX_URL from the environment.
@@ -155,7 +155,7 @@ internal class PipCommandService : IPipCommandService
                     {
                         var duplicateFileName = Path.GetFileName(duplicateFilePath);
                         duplicateFile = new FileInfo(duplicateFilePath);
-                        pipReportCommand = $"install -r {duplicateFileName}";
+                        pipReportArguments[2] = duplicateFileName;
                     }
                 }
             }
@@ -170,25 +170,25 @@ internal class PipCommandService : IPipCommandService
             // When PIP_INDEX_URL is set, we need to pass it as a parameter to pip install command.
             // This should be done before running detection by the build system, otherwise the detection
             // will default to the public PyPI index if not configured in pip defaults. Note this index URL may have credentials, we need to remove it when logging.
-            pipReportCommand += $" --dry-run --ignore-installed --quiet --no-input --report {reportName}";
+            pipReportArguments.AddRange(["--dry-run", "--ignore-installed", "--quiet", "--no-input", "--report", reportName]);
             if (this.environmentService.DoesEnvironmentVariableExist("PIP_INDEX_URL"))
             {
-                pipReportCommand += $" --index-url {this.environmentService.GetEnvironmentVariable("PIP_INDEX_URL")}";
+                pipReportArguments.AddRange(["--index-url", this.environmentService.GetEnvironmentVariable("PIP_INDEX_URL")]);
             }
 
             if (!this.environmentService.IsEnvironmentVariableValueTrue(PipReportDisableFastDepsEnvVar))
             {
-                pipReportCommand += " --use-feature=fast-deps";
+                pipReportArguments.Add("--use-feature=fast-deps");
             }
 
-            this.logger.LogDebug("PipReport: Generating pip installation report for {Path} with command: {Command}", formattedPath, pipReportCommand.RemoveSensitiveInformation());
+            this.logger.LogDebug("PipReport: Generating pip installation report for {Path} with command: {Command}", formattedPath, string.Join(" ", pipReportArguments).RemoveSensitiveInformation());
             command = await this.ExecuteCommandAsync(
                 pipExecutable,
                 pythonExecutable,
                 null,
                 workingDir,
                 cancellationToken,
-                pipReportCommand);
+                [.. pipReportArguments]);
 
             if (command.ExitCode == -1 && cancellationToken.IsCancellationRequested)
             {

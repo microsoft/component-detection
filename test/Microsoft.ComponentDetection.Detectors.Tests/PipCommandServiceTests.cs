@@ -309,7 +309,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -401,7 +401,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("-e .", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s[0] == "install" && s[1] == "-e" && s[2] == ".")))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -452,7 +452,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -512,7 +512,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("temp.requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("temp.requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -547,7 +547,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => !s.Contains("temp.requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => !s.Contains("temp.requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -579,7 +579,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => !s.Contains("temp.requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => !s.Contains("temp.requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -662,7 +662,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 1, StdErr = "TestFail", StdOut = string.Empty })
             .Verifiable();
 
@@ -691,7 +691,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = -1, StdErr = string.Empty, StdOut = string.Empty })
             .Verifiable();
 
@@ -727,7 +727,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty });
 
         this.fileUtilityService.Setup(x => x.ReadAllTextAsync(It.IsAny<FileInfo>()))
@@ -760,7 +760,7 @@ public class PipCommandServiceTests
             It.IsAny<IEnumerable<string>>(),
             It.Is<DirectoryInfo>(d => d.FullName.Contains(Directory.GetCurrentDirectory(), StringComparison.OrdinalIgnoreCase)),
             It.IsAny<CancellationToken>(),
-            It.Is<string>(s => s.Contains("requirements.txt", StringComparison.OrdinalIgnoreCase))))
+            It.Is<string[]>(s => s.Contains("requirements.txt", StringComparer.OrdinalIgnoreCase))))
             .ReturnsAsync(new CommandLineExecutionResult { ExitCode = 0, StdErr = string.Empty, StdOut = string.Empty });
 
         this.fileUtilityService.Setup(x => x.ReadAllTextAsync(It.IsAny<FileInfo>()))

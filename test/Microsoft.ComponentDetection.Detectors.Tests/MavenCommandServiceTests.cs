@@ -4,6 +4,7 @@ namespace Microsoft.ComponentDetection.Detectors.Tests;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -95,6 +96,37 @@ public class MavenCommandServiceTests
 
         await this.mavenCommandService.GenerateDependenciesFileAsync(processRequest);
 
+        Mock.Verify(this.commandLineMock);
+    }
+
+    [TestMethod]
+    public async Task GenerateDependenciesFile_PomPathWithSpaces_IsPassedAsOneArgumentAsync()
+    {
+        var pomLocation = Path.Combine("Test", "my project", "my pom.xml");
+        var processRequest = new ProcessRequest
+        {
+            ComponentStream = new ComponentStream
+            {
+                Location = pomLocation,
+            },
+        };
+
+        string[] cliParameters = ["dependency:tree", "-B", "-DoutputFile=bcde.mvndeps", "-DoutputType=text", $"-f{pomLocation}"];
+
+        this.commandLineMock.Setup(x => x.ExecuteCommandAsync(
+                MavenCommandService.PrimaryCommand,
+                MavenCommandService.AdditionalValidCommands,
+                It.IsAny<CancellationToken>(),
+                It.Is<string[]>(y => y.SequenceEqual(cliParameters))))
+            .ReturnsAsync(new CommandLineExecutionResult
+            {
+                ExitCode = 0,
+            })
+            .Verifiable();
+
+        var result = await this.mavenCommandService.GenerateDependenciesFileAsync(processRequest);
+
+        result.Success.Should().BeTrue();
         Mock.Verify(this.commandLineMock);
     }
 
