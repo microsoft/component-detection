@@ -18,6 +18,17 @@ internal class PipCommandService : IPipCommandService
     private const string PipReportDisableFastDepsEnvVar = "PipReportDisableFastDeps";
     private const string PipReportIgnoreFileLevelIndexUrlEnvVar = "PipReportIgnoreFileLevelIndexUrl";
 
+    // Requirements file options that replace, add to, or disable the package index. Removing them keeps
+    // resolution on the index configured for the build (PIP_INDEX_URL or pip defaults).
+    private static readonly string[] FileLevelIndexOptions =
+    [
+        "--index-url",
+        "-i",
+        "--pypi-url",
+        "--extra-index-url",
+        "--no-index",
+    ];
+
     private readonly ICommandLineInvocationService commandLineInvocationService;
     private readonly IPathUtilityService pathUtilityService;
     private readonly IFileUtilityService fileUtilityService;
@@ -149,8 +160,8 @@ internal class PipCommandService : IPipCommandService
                 pipReportArguments = ["install", "-r", "requirements.txt"];
                 if (this.environmentService.IsEnvironmentVariableValueTrue(PipReportIgnoreFileLevelIndexUrlEnvVar))
                 {
-                    // check for --index-url in requirements.txt and remove it from the file, since we want to use PIP_INDEX_URL from the environment.
-                    var (duplicateFilePath, createdDuplicate) = this.fileUtilityService.DuplicateFileWithoutLines(formattedPath, "--index-url", "-i");
+                    // Remove index options from requirements.txt, since we want to use PIP_INDEX_URL from the environment.
+                    var (duplicateFilePath, createdDuplicate) = this.fileUtilityService.DuplicateFileWithoutLines(formattedPath, FileLevelIndexOptions);
                     if (createdDuplicate)
                     {
                         var duplicateFileName = Path.GetFileName(duplicateFilePath);
