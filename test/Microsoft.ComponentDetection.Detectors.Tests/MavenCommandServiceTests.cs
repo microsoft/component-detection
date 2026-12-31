@@ -131,6 +131,28 @@ public class MavenCommandServiceTests
     }
 
     [TestMethod]
+    [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [DataRow("research&development")]
+    [DataRow("release %channel%")]
+    [DataRow("release!channel!")]
+    [DataRow("research,development")]
+    public async Task GenerateDependenciesFile_WindowsBatchSensitivePomPath_FallsBackWithoutInvokingMavenAsync(string directory)
+    {
+        var processRequest = new ProcessRequest
+        {
+            ComponentStream = new ComponentStream
+            {
+                Location = Path.Combine("Test", directory, "pom.xml"),
+            },
+        };
+
+        var result = await this.mavenCommandService.GenerateDependenciesFileAsync(processRequest);
+
+        result.Success.Should().BeFalse();
+        this.commandLineMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
     public async Task GenerateDependenciesFile_WhenCancellationRequested_ThrowsOperationCanceledExceptionAsync()
     {
         var cts = new CancellationTokenSource();
