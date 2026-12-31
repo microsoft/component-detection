@@ -489,6 +489,66 @@ COCOAPODS: 1.8.4";
     }
 
     [TestMethod]
+    public async Task TestPodDetector_AttributesSharedTransitiveDependencyToEachRootAsync()
+    {
+        var podfileLockContent = @"PODS:
+  - AppSDK (1.0.0):
+    - Networking
+  - WidgetSDK (1.0.0):
+    - Networking
+  - Networking (1.0.0):
+    - Transport
+  - Transport (1.0.0)
+
+DEPENDENCIES:
+  - AppSDK
+  - WidgetSDK";
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("Podfile.lock", podfileLockContent)
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+
+        var graph = componentRecorder.GetDependencyGraphsByLocation().Values.Single();
+        var networkingId = new PodComponent("Networking", "1.0.0").Id;
+        var transportId = new PodComponent("Transport", "1.0.0").Id;
+        graph.GetDependenciesForComponent(new PodComponent("AppSDK", "1.0.0").Id)
+            .Should().BeEquivalentTo(new[] { networkingId, transportId });
+        graph.GetDependenciesForComponent(new PodComponent("WidgetSDK", "1.0.0").Id)
+            .Should().BeEquivalentTo(new[] { networkingId, transportId });
+    }
+
+    [TestMethod]
+    public async Task TestPodDetector_PreservesDependenciesFromMultipleSubspecsAsync()
+    {
+        var podfileLockContent = @"PODS:
+  - AppSDK/Core (1.0.0):
+    - Networking
+  - AppSDK/UI (1.0.0):
+    - AppSDK/Core
+    - Rendering
+  - Networking (1.0.0)
+  - Rendering (1.0.0)
+
+DEPENDENCIES:
+  - AppSDK/UI";
+
+        var (scanResult, componentRecorder) = await this.detectorTestUtility
+            .WithFile("Podfile.lock", podfileLockContent)
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+
+        var graph = componentRecorder.GetDependencyGraphsByLocation().Values.Single();
+        var appSdkId = new PodComponent("AppSDK", "1.0.0").Id;
+        var networkingId = new PodComponent("Networking", "1.0.0").Id;
+        var renderingId = new PodComponent("Rendering", "1.0.0").Id;
+        graph.GetComponents().Should().BeEquivalentTo(new[] { appSdkId, networkingId, renderingId });
+        graph.GetDependenciesForComponent(appSdkId).Should().BeEquivalentTo(new[] { networkingId, renderingId });
+    }
+
+    [TestMethod]
     public async Task TestPodDetector_DetectorSupportsDependencyRoots_GitUriAsync()
     {
         var podfileLockContent = @"PODS:
