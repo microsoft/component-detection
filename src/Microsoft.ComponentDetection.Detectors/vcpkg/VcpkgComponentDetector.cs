@@ -49,7 +49,7 @@ public class VcpkgComponentDetector : FileComponentDetector
 
     public override IEnumerable<ComponentType> SupportedComponentTypes { get; } = [ComponentType.Vcpkg];
 
-    public override int Version => 3;
+    public override int Version => 4;
 
     protected override async Task OnFileFoundAsync(ProcessRequest processRequest, IDictionary<string, string> detectorArgs, CancellationToken cancellationToken = default)
     {
@@ -202,8 +202,14 @@ public class VcpkgComponentDetector : FileComponentDetector
         {
             var manifestFileLocation = singleFileComponentRecorder.ManifestFileLocation;
 
-            var vcpkgInstalledIndex = manifestFileLocation.IndexOf(VcpkgInstalledFolder, StringComparison.OrdinalIgnoreCase);
-            if (vcpkgInstalledIndex < 0)
+            var directory = Directory.GetParent(manifestFileLocation);
+            var installedDirectory = directory;
+            while (installedDirectory != null && !installedDirectory.Name.Equals(VcpkgInstalledFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                installedDirectory = installedDirectory.Parent;
+            }
+
+            if (installedDirectory == null)
             {
                 this.Logger.LogDebug(
                     "Could not find '{VcpkgInstalled}' in ManifestFileLocation: '{ManifestFileLocation}'. Returning original recorder.",
@@ -213,33 +219,40 @@ public class VcpkgComponentDetector : FileComponentDetector
                 return singleFileComponentRecorder;
             }
 
-            var vcpkgInstalledDir = manifestFileLocation[..(vcpkgInstalledIndex + VcpkgInstalledFolder.Length)];
-
-            var preferredManifest = Path.Combine(vcpkgInstalledDir, "vcpkg", ManifestInfoFile);
-            var fallbackManifest = Path.Combine(vcpkgInstalledDir, ManifestInfoFile);
-
-            // Try preferred location first
-            if (this.manifestMappings.TryGetValue(preferredManifest, out var manifestPath) && manifestPath != null)
+            // MSBuild installs into a triplet-specific root below vcpkg_installed.
+            // Resolve the closest manifest without crossing into another installed tree.
+            while (directory != null)
             {
-                return this.ComponentRecorder.CreateSingleFileComponentRecorder(manifestPath);
-            }
-            else if (this.manifestMappings.TryGetValue(fallbackManifest, out manifestPath) && manifestPath != null)
-            {
-                // Use the fallback location.
-                this.Logger.LogDebug(
-                    "Preferred manifest at '{PreferredManifest}' was not found or invalid. Using fallback manifest at '{FallbackManifest}'.",
-                    preferredManifest,
-                    fallbackManifest);
+                var preferredManifest = Path.Combine(directory.FullName, "vcpkg", ManifestInfoFile);
+                var fallbackManifest = Path.Combine(directory.FullName, ManifestInfoFile);
 
-                return this.ComponentRecorder.CreateSingleFileComponentRecorder(manifestPath);
+                if (this.manifestMappings.TryGetValue(preferredManifest, out var manifestPath) && manifestPath != null)
+                {
+                    return this.ComponentRecorder.CreateSingleFileComponentRecorder(manifestPath);
+                }
+                else if (this.manifestMappings.TryGetValue(fallbackManifest, out manifestPath) && manifestPath != null)
+                {
+                    this.Logger.LogDebug(
+                        "Preferred manifest at '{PreferredManifest}' was not found or invalid. Using fallback manifest at '{FallbackManifest}'.",
+                        preferredManifest,
+                        fallbackManifest);
+
+                    return this.ComponentRecorder.CreateSingleFileComponentRecorder(manifestPath);
+                }
+
+                if (directory.Name.Equals(VcpkgInstalledFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                directory = directory.Parent;
             }
 
             this.Logger.LogDebug(
-                "No valid {ManifestInfoFile} found at either '{PreferredManifest}' or '{FallbackManifest}' for base location '{VcpkgInstalledDir}'. Returning original recorder.",
+                "No valid {ManifestInfoFile} found between '{ManifestFileLocation}' and '{VcpkgInstalledDir}'. Returning original recorder.",
                 ManifestInfoFile,
-                preferredManifest,
-                fallbackManifest,
-                vcpkgInstalledDir);
+                manifestFileLocation,
+                installedDirectory.FullName);
         }
         catch (Exception ex)
         {
