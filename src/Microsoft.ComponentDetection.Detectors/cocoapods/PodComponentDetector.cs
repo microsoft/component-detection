@@ -47,19 +47,20 @@ public class PodComponentDetector : FileComponentDetector
 
         try
         {
-            var podfileLock = await ParsePodfileLockAsync(file);
+            var podfileLock = await ParsePodfileLockAsync(file, cancellationToken);
 
-            this.ProcessPodfileLock(singleFileComponentRecorder, podfileLock);
+            this.ProcessPodfileLock(singleFileComponentRecorder, podfileLock, cancellationToken);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             this.Logger.LogError(e, "Error parsing Podfile.lock at {Location}", file.Location);
         }
     }
 
-    private static async Task<PodfileLock> ParsePodfileLockAsync(IComponentStream file)
+    private static async Task<PodfileLock> ParsePodfileLockAsync(IComponentStream file, CancellationToken cancellationToken)
     {
-        var fileContent = await new StreamReader(file.Stream).ReadToEndAsync();
+        var fileContent = await new StreamReader(file.Stream).ReadToEndAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var input = new StringReader(fileContent);
         var deserializer = new DeserializerBuilder()
             .IgnoreUnmatchedProperties()
@@ -68,8 +69,10 @@ public class PodComponentDetector : FileComponentDetector
         return deserializer.Deserialize<PodfileLock>(input);
     }
 
-    private static (Pod Pod, string Key, DetectedComponent DetectedComponent)[] ReadPodfileLock(PodfileLock podfileLock)
+    private static (Pod Pod, string Key, DetectedComponent DetectedComponent)[] ReadPodfileLock(PodfileLock podfileLock, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         return podfileLock.Pods.Select(pod =>
             {
                 // Find the spec repository URL for this pod
@@ -115,8 +118,11 @@ public class PodComponentDetector : FileComponentDetector
 
     private void ProcessPodfileLock(
         ISingleFileComponentRecorder singleFileComponentRecorder,
-        PodfileLock podfileLock)
+        PodfileLock podfileLock,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (podfileLock.Pods.Count == 0)
         {
             return;
@@ -125,12 +131,14 @@ public class PodComponentDetector : FileComponentDetector
         // Create a set of root podspecs
         var rootPodspecs = new HashSet<string>(podfileLock.Dependencies.Select(p => p.Podspec));
 
-        var podKeyDetectedComponents = ReadPodfileLock(podfileLock);
+        var podKeyDetectedComponents = ReadPodfileLock(podfileLock, cancellationToken);
         var rootComponents = new Dictionary<string, DetectedComponent>();
         var nonRootComponents = new Dictionary<string, DetectedComponent>();
 
         foreach (var (pod, key, detectedComponent) in podKeyDetectedComponents)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Check if the pod is a root component and add it to the list of discovered components
             if (rootPodspecs.Contains(pod.Podspec))
             {
@@ -164,6 +172,8 @@ public class PodComponentDetector : FileComponentDetector
 
         foreach (var pod in podfileLock.Pods)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Find the spec repository URL for this pod
             var specRepository = podfileLock.GetSpecRepositoryOfSpec(pod.Podspec) ?? string.Empty;
 
@@ -225,11 +235,15 @@ public class PodComponentDetector : FileComponentDetector
 
         foreach (var pod in podDependencies)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Add all the dependencies to the map, without duplicates
             dependenciesMap.TryAdd(pod.Key, []);
 
             foreach (var dependency in pod.Value)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 if (podSpecs.TryGetValue(dependency.Podspec, out var dependencyKey))
                 {
                     if (dependencyKey != pod.Key)
@@ -248,21 +262,23 @@ public class PodComponentDetector : FileComponentDetector
 
         foreach (var rootComponent in rootComponents)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             singleFileComponentRecorder.RegisterUsage(
                 rootComponent.Value,
                 isExplicitReferencedDependency: true);
 
-            // Check if this component has any dependencies
-            if (!dependenciesMap.ContainsKey(rootComponent.Key))
+            if (!dependenciesMap.TryGetValue(rootComponent.Key, out var directDependencies) || directDependencies.Count == 0)
             {
                 continue;
             }
 
-            // Traverse the dependencies graph for this component and stop if there is a cycle
-            // or if we find another root component
-            var dependencies = new Queue<string>(dependenciesMap[rootComponent.Key]);
+            // Track visits per root so shared dependencies remain attributed to every root.
+            var visited = new HashSet<string>(directDependencies, StringComparer.Ordinal) { rootComponent.Key };
+            var dependencies = new Queue<string>(directDependencies);
             while (dependencies.Count > 0)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var dependency = dependencies.Dequeue();
 
                 if (rootComponents.TryGetValue(dependency, out var detectedRootComponent))
@@ -280,25 +296,33 @@ public class PodComponentDetector : FileComponentDetector
                         isExplicitReferencedDependency: true,
                         parentComponentId: rootComponent.Value.Component.Id);
 
-                    // Add the new dependecies to the queue
                     if (dependenciesMap.TryGetValue(dependency, out var newDependencies))
                     {
-                        newDependencies.ToList().ForEach(dependencies.Enqueue);
+                        foreach (var child in newDependencies)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (visited.Add(child))
+                            {
+                                dependencies.Enqueue(child);
+                            }
+                        }
                     }
                     else
                     {
-                        // Do nothing!
+                        // Do nothing: there are no known child dependencies to enqueue.
                     }
                 }
                 else
                 {
-                    // Do nothing!
+                    // Do nothing: this dependency key has no component to register.
                 }
             }
         }
 
         foreach (var component in nonRootComponents)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             singleFileComponentRecorder.RegisterUsage(
                 component.Value,
                 isExplicitReferencedDependency: true);

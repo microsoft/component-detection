@@ -1,14 +1,17 @@
 namespace Microsoft.ComponentDetection.Detectors.Tests;
 
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.ComponentDetection.Contracts;
+using Microsoft.ComponentDetection.Contracts.BcdeModels;
 using Microsoft.ComponentDetection.Contracts.TypedComponent;
 using Microsoft.ComponentDetection.Detectors.Helm;
 using Microsoft.ComponentDetection.TestsUtilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 
 [TestClass]
 [TestCategory("Governance/All")]
@@ -121,6 +124,46 @@ app:
         scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
         var components = componentRecorder.GetDetectedComponents();
         components.Should().HaveCount(2);
+    }
+
+    [TestMethod]
+    public async Task TestHelm_SharedAliasesAreVisitedOncePerRoleAsync()
+    {
+        var valuesYaml = """
+            defaults: &defaults
+              repository: nginx
+              tag: "1.21"
+              helper:
+                image: redis:7
+            workloads: &workloads
+              - image: *defaults
+            additionalWorkloads: *workloads
+            """;
+        var fileRecorder = new Mock<ISingleFileComponentRecorder>();
+        var componentRecorder = new Mock<IComponentRecorder>();
+        componentRecorder.Setup(r => r.CreateSingleFileComponentRecorder(It.IsAny<string>())).Returns(fileRecorder.Object);
+        var directory = new DirectoryInfo(Path.GetTempPath());
+        var scanRequest = new ScanRequest(directory, null, null, new Dictionary<string, string>(), null, componentRecorder.Object, sourceFileRoot: directory);
+
+        var (scanResult, _) = await this.DetectorTestUtility
+            .WithScanRequest(scanRequest)
+            .WithFile("Chart.yaml", MinimalChartYaml)
+            .WithFile("values.yaml", valuesYaml)
+            .ExecuteDetectorAsync();
+
+        scanResult.ResultCode.Should().Be(ProcessingResultCode.Success);
+        foreach (var repository in new[] { "library/nginx", "library/redis" })
+        {
+            fileRecorder.Verify(
+                r => r.RegisterUsage(
+                    It.Is<DetectedComponent>(c => ((DockerReferenceComponent)c.Component).Repository == repository),
+                    It.IsAny<bool>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<bool?>(),
+                    It.IsAny<DependencyScope?>(),
+                    It.IsAny<string?>()),
+                Times.Once);
+        }
     }
 
     [TestMethod]
