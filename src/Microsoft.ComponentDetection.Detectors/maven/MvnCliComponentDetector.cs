@@ -84,7 +84,7 @@ public class MvnCliComponentDetector : FileComponentDetector
     private const int MaxCoordinateLength = 5 * 1024;
 
     private static readonly Regex PropertyReferenceRegex = new(
-        @"\$\{([^{}]+)\}",
+        @"\$\{(?<propertyName>[^{}]+)\}",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Auth error patterns to detect in Maven error output
@@ -257,14 +257,15 @@ public class MvnCliComponentDetector : FileComponentDetector
 
             var expandedText = new StringBuilder();
             var literalStart = 0;
-            foreach (var match in PropertyReferenceRegex.EnumerateMatches(textWithReferences))
+            foreach (Match propertyReference in PropertyReferenceRegex.Matches(textWithReferences))
             {
-                if (!TryAppend(expandedText, textWithReferences.AsSpan(literalStart, match.Index - literalStart)))
+                var literalBeforeReference = textWithReferences.AsSpan()[literalStart..propertyReference.Index];
+                if (!TryAppend(expandedText, literalBeforeReference))
                 {
                     return null;
                 }
 
-                var variable = textWithReferences.Substring(match.Index + 2, match.Length - 3);
+                var variable = propertyReference.Groups["propertyName"].Value;
                 if (!resolvedProperties.TryGetValue(variable, out var resolvedProperty)
                     && activeProperties.Add(variable))
                 {
@@ -283,18 +284,18 @@ public class MvnCliComponentDetector : FileComponentDetector
                     activeProperties.Remove(variable);
                 }
 
-                var replacement = resolvedProperty == null
-                    ? textWithReferences.AsSpan(match.Index, match.Length)
-                    : resolvedProperty.AsSpan();
+                // Leave unresolved references (missing or cyclic properties) in place.
+                var replacement = resolvedProperty ?? propertyReference.Value;
                 if (!TryAppend(expandedText, replacement))
                 {
                     return null;
                 }
 
-                literalStart = match.Index + match.Length;
+                literalStart = propertyReference.Index + propertyReference.Length;
             }
 
-            return TryAppend(expandedText, textWithReferences.AsSpan(literalStart)) ? expandedText.ToString() : null;
+            var literalAfterLastReference = textWithReferences.AsSpan()[literalStart..];
+            return TryAppend(expandedText, literalAfterLastReference) ? expandedText.ToString() : null;
         }
 
         return ExpandPropertyReferences(template, 0);
