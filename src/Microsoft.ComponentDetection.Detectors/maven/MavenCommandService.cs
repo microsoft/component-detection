@@ -49,9 +49,9 @@ internal class MavenCommandService : IMavenCommandService
         cancellationToken.ThrowIfCancellationRequested();
         var pomFile = processRequest.ComponentStream;
 
-        // Windows may launch mvn.cmd, where we need to be careful with special characters in the path.
+        // Windows may launch mvn.cmd, where quoting does not prevent variable expansion.
         if (OperatingSystem.IsWindows()
-            && (pomFile.Location.IndexOfAny(['"', '%', '!', '&', '|', '<', '>', '^', '(', ')', ',', ';', '=']) >= 0
+            && (pomFile.Location.IndexOfAny(['"', '%', '!']) >= 0
                 || pomFile.Location.Any(char.IsControl)))
         {
             const string errorMessage = "The POM path contains characters that cannot safely be passed to the Windows Maven launcher.";

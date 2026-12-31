@@ -99,19 +99,26 @@ public class CommandLineInvocationServiceTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task BatchLauncher_ReceivesMavenPomPathWithSpacesAsOneArgumentAsync()
+    [DataRow("my project")]
+    [DataRow("research&development")]
+    [DataRow("project (1)")]
+    [DataRow("tools^library")]
+    [DataRow("team,tools")]
+    [DataRow("team;tools")]
+    [DataRow("team=tools")]
+    public async Task BatchLauncher_ReceivesMavenPomPathAsOneArgumentAsync(string projectDirectory)
     {
         var directory = Directory.CreateTempSubdirectory("maven launcher ");
         var launcher = Path.Combine(directory.FullName, "mvn.cmd");
-        var pom = Path.Combine(directory.FullName, "my project", "my pom.xml");
+        var pom = Path.Combine(@"C:\projects", projectDirectory, "pom.xml");
         try
         {
-            // mvn.cmd forwards the raw %* line to Java.
-            await File.WriteAllTextAsync(launcher, "@echo %*\r\n");
+            // Maven inspects positional arguments before forwarding them to Java.
+            await File.WriteAllTextAsync(launcher, "@echo \"%~5\"\r\n@echo \"%~6\"\r\n");
 
             var result = await this.commandLineService.ExecuteCommandAsync(launcher, workingDirectory: null, cancellationToken: default, parameters: ["dependency:tree", "-B", "-DoutputFile=bcde.mvndeps", "-DoutputType=text", $"-f{pom}"]);
 
-            result.StdOut.Trim().Should().Be($"dependency:tree -B -DoutputFile=bcde.mvndeps -DoutputType=text \"-f{pom}\"");
+            result.StdOut.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Should().Equal($"\"-f{pom}\"", "\"\"");
         }
         finally
         {
