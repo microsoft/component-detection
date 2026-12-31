@@ -3,6 +3,7 @@ namespace Microsoft.ComponentDetection.Detectors.Maven;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.ComponentDetection.Contracts;
@@ -45,6 +46,19 @@ internal class MavenCommandService : IMavenCommandService
 
     public async Task<MavenCliResult> GenerateDependenciesFileAsync(ProcessRequest processRequest, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var pomFile = processRequest.ComponentStream;
+
+        // Windows may launch mvn.cmd, where quoting does not prevent variable expansion.
+        if (OperatingSystem.IsWindows()
+            && (pomFile.Location.IndexOfAny(['"', '%', '!']) >= 0
+                || pomFile.Location.Any(char.IsControl)))
+        {
+            const string errorMessage = "The POM path contains characters that cannot safely be passed to the Windows Maven launcher.";
+            this.logger.LogWarning("{DetectorPrefix}: {Reason} Using static parsing for {PomFileLocation}.", DetectorLogPrefix, errorMessage, pomFile.Location);
+            return new MavenCliResult(false, errorMessage);
+        }
+
         var cliFileTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var timeoutSeconds = -1;
         if (this.envVarService.DoesEnvironmentVariableExist(MvnCLIFileLevelTimeoutSecondsEnvVar)
@@ -55,7 +69,6 @@ internal class MavenCommandService : IMavenCommandService
             this.logger.LogInformation("{DetectorPrefix}: {TimeoutVar} var was set to {TimeoutSeconds} seconds.", DetectorLogPrefix, MvnCLIFileLevelTimeoutSecondsEnvVar, timeoutSeconds);
         }
 
-        var pomFile = processRequest.ComponentStream;
         this.logger.LogDebug("{DetectorPrefix}: Running \"dependency:tree\" on {PomFileLocation}", DetectorLogPrefix, pomFile.Location);
 
         string[] cliParameters = ["dependency:tree", "-B", $"-DoutputFile={this.BcdeMvnDependencyFileName}", "-DoutputType=text", $"-f{pomFile.Location}"];

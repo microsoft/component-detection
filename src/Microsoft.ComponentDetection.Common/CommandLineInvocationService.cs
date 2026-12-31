@@ -16,7 +16,7 @@ using Microsoft.ComponentDetection.Contracts;
 /// <inheritdoc/>
 internal class CommandLineInvocationService : ICommandLineInvocationService
 {
-    private const string BatchCharactersRequiringQuotes = " \t&|<>^()";
+    private const string BatchCharactersRequiringQuotes = " \t&|<>^(),;=";
 
     private readonly IDictionary<string, string> commandLocatableCache = new ConcurrentDictionary<string, string>();
 
@@ -174,7 +174,7 @@ internal class CommandLineInvocationService : ICommandLineInvocationService
         else if (IsBatchFile(fileName.TrimEnd(' ', '.')))
         {
             // Batch files run through cmd.exe, which splits arguments with its own rules rather than the C runtime rules
-            // ProcessStartInfo.ArgumentList escapes for, so arguments containing spaces are quoted here.
+            // ProcessStartInfo.ArgumentList escapes for, so arguments containing separators or metacharacters are quoted here.
             //
             // The command line is built by hand because ArgumentList cannot express what cmd /C needs: with /S, cmd.exe
             // strips exactly the first and last quote after /C, so the launcher and its arguments are wrapped in one

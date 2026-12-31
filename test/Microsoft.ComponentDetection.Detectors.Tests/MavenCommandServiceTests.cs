@@ -100,9 +100,12 @@ public class MavenCommandServiceTests
     }
 
     [TestMethod]
-    public async Task GenerateDependenciesFile_PomPathWithSpaces_IsPassedAsOneArgumentAsync()
+    [DataRow("my project")]
+    [DataRow("research&development^tools (1)")]
+    [DataRow("team,tools;version=2")]
+    public async Task GenerateDependenciesFile_PomPathWithPunctuation_IsPassedAsOneArgumentAsync(string projectDirectory)
     {
-        var pomLocation = Path.Combine("Test", "my project", "my pom.xml");
+        var pomLocation = Path.Combine("Test", projectDirectory, "pom.xml");
         var processRequest = new ProcessRequest
         {
             ComponentStream = new ComponentStream
@@ -128,6 +131,26 @@ public class MavenCommandServiceTests
 
         result.Success.Should().BeTrue();
         Mock.Verify(this.commandLineMock);
+    }
+
+    [TestMethod]
+    [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [DataRow("release %channel%")]
+    [DataRow("release!channel!")]
+    public async Task GenerateDependenciesFile_WindowsBatchSensitivePomPath_FallsBackWithoutInvokingMavenAsync(string directory)
+    {
+        var processRequest = new ProcessRequest
+        {
+            ComponentStream = new ComponentStream
+            {
+                Location = Path.Combine("Test", directory, "pom.xml"),
+            },
+        };
+
+        var result = await this.mavenCommandService.GenerateDependenciesFileAsync(processRequest);
+
+        result.Success.Should().BeFalse();
+        this.commandLineMock.VerifyNoOtherCalls();
     }
 
     [TestMethod]
