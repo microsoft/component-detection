@@ -22,6 +22,13 @@ Serialization specifications:
 The detector can also pick up installation reports that have already been generated in the same directory as the `setup.py` or `requirements.txt` files, 
 as long as the report adheres to the following naming scheme: `component-detection-pip-report.json` or `*.component-detection-pip-report.json`
 
+PipReport can run code from the scanned repository:
+- Generating a report runs `pip install --dry-run --report`. A dry run skips installation but not metadata generation, so pip can still run the project's `setup.py` and the build code of source-only dependencies.
+- `SourceCodeScan`, the fallback after a failed report, and validation of pre-generated reports for `setup.py` all execute `setup.py` through `distutils.core.run_setup`. These paths don't invoke pip or resolve dependencies, but `setup.py` itself can run arbitrary code, including network access.
+- On those paths, `requirements.txt` files are only read as text.
+
+Run detection where you would run the project's own install, or set `PipReportOverrideBehavior=Skip` to disable PipReport entirely.
+
 ### Legacy Detection (PipDetector, SimplePipDetector)
 
 Pip detection is performed by running the following code snippet on every *setup.py*:
@@ -68,6 +75,6 @@ The environment variable `PipReportFileLevelTimeoutSeconds` is used to control t
 
 The environment variable `PipReportDisableFastDeps` is used to disable the fast deps feature in PipReport.
 
-The enviroment variable `PipReportIgnoreFileLevelIndexUrl` is used to ignore the `--index-url` argument that can be provided in the requirements.txt file: https://pip.pypa.io/en/stable/cli/pip_install/#install-index-url
+The enviroment variable `PipReportIgnoreFileLevelIndexUrl` is used to ignore index options that can be provided in the requirements.txt file (`--index-url`/`-i`/`--pypi-url`, `--extra-index-url`, and `--no-index`), so that pip uses the index configured for the build (`PIP_INDEX_URL` or pip defaults) instead of indexes set in the file. Options in nested files referenced with `-r` or `-c` are not removed. Other options, such as `--find-links`, are kept. This setting keeps the report consistent with the build's package index; it is not a security control. Which package sources pip can reach is determined by the build environment, for example network policy and pip configuration. See the [requirements file format](https://pip.pypa.io/en/stable/reference/requirements-file-format/#global-options) for the supported options.
 
 The enviroment variable `PipReportPersistReports` allows the PipReport detector to persist the reports that it generates, rather than cleaning them up after constructing the dependency graph.
